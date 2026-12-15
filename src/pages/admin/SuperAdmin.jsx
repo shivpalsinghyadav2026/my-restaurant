@@ -4,10 +4,14 @@ import {
   Building2, CreditCard, LayoutDashboard, LogOut, Package,
   Plus, Search, Store, Pencil, Trash2, Eye, X,
   Link2, RefreshCw, Ban, CheckCircle2, Filter,
-  ChevronLeft, ChevronRight, ToggleLeft, ToggleRight
+  ChevronLeft, ChevronRight, ToggleLeft, ToggleRight,
+  Copy, Check, MessageCircle
 } from "lucide-react";
 
-import api, { errorMessage } from "../../services/api";
+import api, {
+  errorMessage,
+  SUPERADMIN_TOKEN_KEY,
+} from "../../services/api";
 import { confirmAction, promptAction } from "../../services/confirmation";
 
 const MENU = [
@@ -17,7 +21,6 @@ const MENU = [
   ["Payments", CreditCard],
 ];
 
-const TOKEN_KEY = "koppee-token";
 const PAGE_SIZE = 8;
 
 const emptyForm = {
@@ -110,6 +113,7 @@ function Panel({ onLogout }) {
 
   const [details, setDetails] = useState(null);
   const [credentials, setCredentials] = useState(null);
+  const [copyStatus, setCopyStatus] = useState("idle");
   const [renewItem, setRenewItem] = useState(null);
   const [renewForm, setRenewForm] = useState(null);
   const [deleteItem, setDeleteItem] = useState(null);
@@ -118,6 +122,48 @@ function Panel({ onLogout }) {
   const notify = (message, type = "success") => {
     setNotice(message);
     setNoticeType(type);
+  };
+
+  const getCredentialsText = () =>
+    Object.entries(credentials?.credentials || {})
+      .map(([key, value]) => `${key}: ${value}`)
+      .join("\n");
+
+  const copyCredentials = async () => {
+    if (!navigator.clipboard) {
+      notify(
+        "Clipboard access is unavailable in this browser.",
+        "error"
+      );
+      return;
+    }
+
+    setCopyStatus("copying");
+
+    try {
+      await navigator.clipboard.writeText(getCredentialsText());
+      setCopyStatus("copied");
+      notify("Login details copied.");
+      window.setTimeout(() => setCopyStatus("idle"), 1800);
+    } catch (err) {
+      setCopyStatus("idle");
+      notify(errorMessage(err), "error");
+    }
+  };
+
+  const shareCredentials = () => {
+    const text = getCredentialsText();
+
+    if (!text) {
+      notify("No login details available to share.", "error");
+      return;
+    }
+
+    window.open(
+      `https://wa.me/?text=${encodeURIComponent(text)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
   };
 
   // GET ALL RESTAURANTS
@@ -273,6 +319,7 @@ function Panel({ onLogout }) {
       await fetchRestaurants(false);
 
       if (!editingId) {
+        setCopyStatus("idle");
         setCredentials(response.data);
         notify(`${response.data.message} Copy the login details now.`);
       } else {
@@ -687,6 +734,7 @@ function Panel({ onLogout }) {
       const { data } = await api.post(
         `/restaurants/${r.id}/reset-password`
       );
+      setCopyStatus("idle");
       setCredentials(data);
     } catch (err) {
       notify(errorMessage(err), "error");
@@ -1750,31 +1798,25 @@ function Panel({ onLogout }) {
 
             <div className="sa-actions">
               <button
-                className="sa-primary"
-                onClick={async () => {
-                  if (!navigator.clipboard) {
-                    notify(
-                      "Clipboard access is unavailable in this browser.",
-                      "error"
-                    );
-                    return;
-                  }
-
-                  try {
-                    const text = Object.entries(
-                      credentials.credentials || {}
-                    )
-                      .map(([key, value]) => `${key}: ${value}`)
-                      .join("\n");
-
-                    await navigator.clipboard.writeText(text);
-                    notify("Login details copied.");
-                  } catch (err) {
-                    notify(errorMessage(err), "error");
-                  }
-                }}
+                className={`sa-primary sa-copy-${copyStatus}`}
+                disabled={copyStatus === "copying"}
+                onClick={copyCredentials}
               >
-                Copy login details
+                {copyStatus === "copied"
+                  ? <Check size={16} />
+                  : <Copy size={16} />}
+                {copyStatus === "copying"
+                  ? "Copying..."
+                  : copyStatus === "copied"
+                    ? "Copied!"
+                    : "Copy login details"}
+              </button>
+
+              <button
+                className="sa-whatsapp"
+                onClick={shareCredentials}
+              >
+                <MessageCircle size={16} /> Share on WhatsApp
               </button>
 
               <button onClick={() => setCredentials(null)}>
@@ -1868,13 +1910,13 @@ function Panel({ onLogout }) {
 export default function SuperAdmin() {
   const [signedIn, setSignedIn] = useState(false);
   const [checking, setChecking] = useState(
-    !!localStorage.getItem(TOKEN_KEY)
+    !!localStorage.getItem(SUPERADMIN_TOKEN_KEY)
   );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (!localStorage.getItem(TOKEN_KEY)) {
+    if (!localStorage.getItem(SUPERADMIN_TOKEN_KEY)) {
       setChecking(false);
       return;
     }
@@ -1882,7 +1924,7 @@ export default function SuperAdmin() {
     api.get("/superadmin/me")
       .then(() => setSignedIn(true))
       .catch(() => {
-        localStorage.removeItem(TOKEN_KEY);
+        localStorage.removeItem(SUPERADMIN_TOKEN_KEY);
         setSignedIn(false);
       })
       .finally(() => setChecking(false));
@@ -1906,7 +1948,7 @@ export default function SuperAdmin() {
         throw new Error("Login token missing from response");
       }
 
-      localStorage.setItem(TOKEN_KEY, data.token);
+      localStorage.setItem(SUPERADMIN_TOKEN_KEY, data.token);
       setSignedIn(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -1916,7 +1958,7 @@ export default function SuperAdmin() {
   };
 
   const logout = () => {
-    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(SUPERADMIN_TOKEN_KEY);
     setSignedIn(false);
   };
 
@@ -1991,6 +2033,10 @@ const css = `
 .sa :focus-visible{outline:3px solid #e0a938;outline-offset:2px}
 .sa .sa-primary{background:#0d3b32;border-color:#0d3b32;color:#fff}
 .sa .sa-primary:hover{background:#1b574a;color:#fff}
+.sa .sa-copy-copying,.sa .sa-copy-copied{background:#071f18;border-color:#071f18;color:#fff}
+.sa .sa-copy-copying:hover:not(:disabled),.sa .sa-copy-copied:hover:not(:disabled){background:#071f18;border-color:#071f18;color:#fff}
+.sa .sa-whatsapp{background:#25d366;border-color:#25d366;color:#fff}
+.sa .sa-whatsapp:hover:not(:disabled){background:#128c7e;border-color:#128c7e;color:#fff}
 
 .sa nav{width:220px;flex-shrink:0;background:#0d3b32;color:#fff;padding:20px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;overflow-y:auto}
 .sa nav strong{display:flex;gap:8px;align-items:center;font-size:19px;padding:0 8px 18px;color:#f2c45a}

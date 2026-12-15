@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Coffee, Loader2, Lock, Phone, X } from 'lucide-react';
-import api, { errorMessage } from '../services/api';
+import api, {
+  errorMessage,
+  RESTAURANT_TOKEN_KEY,
+} from '../services/api';
 
 const roleLabels = {
   owner: 'Owner (Admin)',
@@ -46,7 +49,7 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
         throw new Error('Invalid login response');
       }
 
-      localStorage.setItem('koppee-token', data.token);
+      localStorage.setItem(RESTAURANT_TOKEN_KEY, data.token);
       setSuccess(`Opening ${roleLabels[data.user.role] || data.user.role} workspace...`);
       window.setTimeout(() => onLogin(data.user), 300);
     } catch (err) {

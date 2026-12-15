@@ -1,5 +1,16 @@
 import axios from "axios";
 
+export const SUPERADMIN_TOKEN_KEY = "superadmin-token";
+export const RESTAURANT_TOKEN_KEY = "restaurant-token";
+
+const getTokenKey = (url = "") => {
+  const path = url.split("?")[0];
+
+  return /^\/?(superadmin\/|restaurants(?:\/|$)|plans(?:\/|$))/.test(path)
+    ? SUPERADMIN_TOKEN_KEY
+    : RESTAURANT_TOKEN_KEY;
+};
+
 const api = axios.create({
   baseURL:
     import.meta.env.VITE_API_URL ||
@@ -8,9 +19,9 @@ const api = axios.create({
   timeout: 60000, // Render free plan can take up to a minute to wake up
 });
 
-// send the saved token with every request
+// send the token for the requested app area
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("koppee-token");
+  const token = localStorage.getItem(getTokenKey(config.url));
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -21,7 +32,7 @@ api.interceptors.response.use(
   (err) => {
     const skip = err.config?.url?.includes("/login") || err.config?.url?.endsWith("/me");
     if (err.response?.status === 401 && !skip) {
-      localStorage.removeItem("koppee-token");
+      localStorage.removeItem(getTokenKey(err.config?.url));
       window.location.href = "/";
     }
     return Promise.reject(err);
