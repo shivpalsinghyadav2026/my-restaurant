@@ -1,0 +1,40 @@
+import DashboardPage from '../shared/DashboardPage';
+import BillingModule from '../../components/cashier/BillingModule';
+import KitchenQueueModule from '../../components/kitchen/KitchenQueueModule';
+import ExpensesModule from '../../components/admin/ExpensesModule';
+import InventoryModule from '../../components/admin/InventoryModule';
+import LedgerModule from '../../components/admin/LedgerModule';
+import ReportsModule from '../../components/admin/ReportsModule';
+import SettingsModule from '../../components/admin/SettingsModule';
+import StaffAccessModule from '../../components/admin/StaffAccessModule';
+import OrdersModule from '../../components/waiter/OrdersModule';
+import TablesModule from '../../components/waiter/TablesModule';
+
+const modulePages = {
+  orders: OrdersModule,
+  tables: TablesModule,
+  billing: BillingModule,
+  kitchen: KitchenQueueModule,
+  inventory: InventoryModule,
+  ledger: LedgerModule,
+  expenses: ExpensesModule,
+  reports: ReportsModule,
+  settings: SettingsModule,
+};
+
+const OwnerPage = ({ module, user, managerPermissions, onManagerPermissionsChange }) => {
+  if (module === 'overview') return <DashboardPage user={user} managerPermissions={managerPermissions} />;
+  if (module === 'staff') {
+    return (
+      <StaffAccessModule
+        isOwner
+        managerPermissions={managerPermissions}
+        onManagerPermissionsChange={onManagerPermissionsChange}
+      />
+    );
+  }
+  const ModulePage = modulePages[module];
+  return ModulePage ? <ModulePage user={user} /> : <DashboardPage user={user} managerPermissions={managerPermissions} />;
+};
+
+export default OwnerPage;

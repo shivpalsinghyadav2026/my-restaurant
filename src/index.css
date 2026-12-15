@@ -1,0 +1,86 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap');
+@import "tailwindcss";
+
+
+body {
+  background-color: #f3f4f6;
+}
+
+.admin-sidebar {
+  width: 18rem;
+  transform: translateX(-100%);
+  transition: transform 200ms ease;
+}
+
+.admin-sidebar-open {
+  transform: translateX(0);
+}
+
+@media (min-width: 1024px) {
+  .admin-sidebar {
+    transform: translateX(0);
+  }
+}
+
+h1, h2, h3, h4 {
+  font-family: 'Playfair Display', serif;
+}
+
+.login-field {
+  position: relative;
+}
+
+.login-field-icon {
+  position: absolute;
+  top: 50%;
+  left: 1rem;
+  width: 18px;
+  height: 18px;
+  color: #a8a29e;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.login-field-control,
+.register-field-control {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  border: 1px solid #e7e5e4;
+  border-radius: 0.75rem;
+  background-color: #fafaf9;
+  color: #292524;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.5;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.login-field-control {
+  padding: 0 1rem 0 2.875rem;
+}
+
+.register-field-control {
+  padding: 0 1rem;
+}
+
+.login-field-control::placeholder,
+.register-field-control::placeholder {
+  color: #a8a29e;
+}
+
+.login-field-control:focus,
+.register-field-control:focus {
+  border-color: #f97316;
+  outline: none;
+  background-color: #fff;
+  box-shadow: 0 0 0 4px rgb(249 115 22 / 14%);
+}
+
+.login-field-control:disabled,
+.register-field-control:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
