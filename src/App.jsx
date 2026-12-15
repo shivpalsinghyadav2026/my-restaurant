@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from
 import Navbar from './components/Navbar';
 import { PosProvider } from './store/PosStore';
 import LoginModal from './components/LoginModal';
+import ConfirmationDialog from './components/ConfirmationDialog';
 import Footer from './components/Footer';
 import AdminPanel from './pages/admin/AdminPanel';
 import About from './pages/About';
@@ -78,6 +79,7 @@ function AppContent() {
           onLogin={handleLogin}
         />
       )}
+      <ConfirmationDialog />
     </div>
   );
 }

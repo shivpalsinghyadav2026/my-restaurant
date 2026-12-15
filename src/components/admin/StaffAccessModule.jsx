@@ -14,6 +14,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { FieldError, RequiredMark, SectionHeading, SummaryTile } from '../shared/AdminModulePrimitives';
+import { confirmAction } from '../../services/confirmation';
 
 const managerAccess = [
   { id: 'orders', label: 'Orders & KOT', detail: 'View and manage order flow' },
@@ -165,8 +166,12 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
     setExpandedId(member.id);
   };
 
-  const remove = (member) => {
-    if (window.confirm(`${member.name} ko staff list se delete karna hai?`)) {
+  const remove = async (member) => {
+    const confirmed = await confirmAction(`${member.name} ko staff list se delete karna hai?`, {
+      title: 'Staff member delete karein?',
+      confirmLabel: 'Delete',
+    });
+    if (confirmed) {
       setTeamMembers((current) => current.filter((entry) => entry.id !== member.id));
     }
   };

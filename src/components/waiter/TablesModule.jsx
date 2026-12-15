@@ -1,6 +1,7 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { SectionHeading, SummaryTile } from '../shared/AdminModulePrimitives';
 import { usePos } from '../../store/PosStore';
+import { confirmAction } from '../../services/confirmation';
 
 const tone = { free: 'border-green-300 bg-green-50 text-green-800', busy: 'border-red-300 bg-red-50 text-red-800', reserved: 'border-amber-300 bg-amber-50 text-amber-800' };
 
@@ -8,9 +9,13 @@ const TablesModule = ({ user }) => {
   const { tables, open, setTableStatus, addTable, deleteTable } = usePos();
   const count = (st) => tables.filter((t) => t.status === st).length;
   const owner = user?.role === 'owner';
-  const remove = (table) => {
+  const remove = async (table) => {
     if (table.status === 'busy') return;
-    if (window.confirm(`Delete Table ${table.id}?`)) deleteTable(table.id);
+    const confirmed = await confirmAction(`Delete Table ${table.id}?`, {
+      title: 'Delete table?',
+      confirmLabel: 'Delete',
+    });
+    if (confirmed) deleteTable(table.id);
   };
   return (
     <section>

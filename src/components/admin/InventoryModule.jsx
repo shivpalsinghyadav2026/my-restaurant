@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { PackageCheck, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DemoNotice, FieldError, RequiredMark, SectionHeading, StatusBadge } from '../shared/AdminModulePrimitives';
+import { confirmAction } from '../../services/confirmation';
 
 const initialInventory = [
   { id: 1, name: 'Arabica coffee beans', category: 'Beverage', quantity: '2.4 kg', status: 'Low stock' },
@@ -44,8 +45,12 @@ const InventoryModule = () => {
     setForm({ name: item.name, category: item.category, quantity: item.quantity, status: item.status });
     setShowForm(true);
   };
-  const remove = (item) => {
-    if (window.confirm(`Delete ${item.name}?`)) setInventory((current) => current.filter((entry) => entry.id !== item.id));
+  const remove = async (item) => {
+    const confirmed = await confirmAction(`Delete ${item.name}?`, {
+      title: 'Delete inventory item?',
+      confirmLabel: 'Delete',
+    });
+    if (confirmed) setInventory((current) => current.filter((entry) => entry.id !== item.id));
   };
 
   return (

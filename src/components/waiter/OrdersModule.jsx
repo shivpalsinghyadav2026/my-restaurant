@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Minus, Plus, Printer, Send } from 'lucide-react';
 import { FieldError, RequiredMark, SectionHeading, StatusBadge } from '../shared/AdminModulePrimitives';
 import { MENU, inr, usePos } from '../../store/PosStore';
+import { confirmAction } from '../../services/confirmation';
 
 const OrdersModule = ({ user }) => {
   const role = user?.role || 'waiter';
@@ -19,12 +20,19 @@ const OrdersModule = ({ user }) => {
   const canCancel = role !== 'waiter';
   const canEdit = role === 'owner';
 
-  const send = () => {
+  const send = async () => {
     if (!tableId || !lines.length) {
       setError('Select a table and add at least one item.');
       return;
     }
-    if (window.confirm(`${editingId ? 'Update' : 'Send'} KOT for Table ${tableId}?`)) {
+    const confirmed = await confirmAction(
+      `${editingId ? 'Update' : 'Send'} KOT for Table ${tableId}?`,
+      {
+        title: editingId ? 'Update KOT?' : 'Send KOT?',
+        confirmLabel: editingId ? 'Update' : 'Send',
+      }
+    );
+    if (confirmed) {
       if (editingId) updateOrder(editingId, lines);
       else placeOrder(Number(tableId), lines);
       setCart({}); setNotes(''); setEditingId('');

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { FieldError, RequiredMark, SectionHeading, SimpleTable, SummaryTile } from '../shared/AdminModulePrimitives';
+import { confirmAction } from '../../services/confirmation';
 
 const initialExpenses = [
   { id: 'EXP-511', description: 'Coffee beans purchase', category: 'Raw material', date: 'Today', amount: 4800 },
@@ -56,8 +57,12 @@ const ExpensesModule = () => {
     setShowForm(true);
   };
 
-  const remove = (id) => {
-    if (window.confirm('Delete this expense entry?')) setExpenses((current) => current.filter((expense) => expense.id !== id));
+  const remove = async (id) => {
+    const confirmed = await confirmAction('Delete this expense entry?', {
+      title: 'Delete expense?',
+      confirmLabel: 'Delete',
+    });
+    if (confirmed) setExpenses((current) => current.filter((expense) => expense.id !== id));
   };
 
   const total = expenses.reduce((sum, expense) => sum + expense.amount, 0);

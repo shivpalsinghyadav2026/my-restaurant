@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 
 import api, { errorMessage } from "../../services/api";
+import { confirmAction, promptAction } from "../../services/confirmation";
 
 const MENU = [
   ["Dashboard", LayoutDashboard],
@@ -398,11 +399,15 @@ function Panel({ onLogout }) {
   const togglePlan = async (p) => {
     const nextStatus = p.status === "active" ? "inactive" : "active";
 
-    if (
-      !window.confirm(
-        `${nextStatus === "active" ? "Activate" : "Deactivate"} ${p.name}?`
-      )
-    ) return;
+    const confirmed = await confirmAction(
+      `${nextStatus === "active" ? "Activate" : "Deactivate"} ${p.name}?`,
+      {
+        title: nextStatus === "active" ? "Activate plan?" : "Deactivate plan?",
+        confirmLabel: nextStatus === "active" ? "Activate" : "Deactivate",
+      }
+    );
+
+    if (!confirmed) return;
 
     setPlanActionId(p.id);
 
@@ -484,16 +489,27 @@ function Panel({ onLogout }) {
   const toggle = async (r) => {
     const next = r.active === false;
 
-    if (!window.confirm(
-      `${next ? "Activate" : "Suspend"} ${r.name}?`
-    )) return;
+    const confirmed = await confirmAction(
+      `${next ? "Activate" : "Suspend"} ${r.name}?`,
+      {
+        title: next ? "Activate restaurant?" : "Suspend restaurant?",
+        confirmLabel: next ? "Activate" : "Suspend",
+      }
+    );
+
+    if (!confirmed) return;
 
     let reason = "";
 
     if (!next) {
-      reason = window.prompt(
+      reason = await promptAction(
         `Reason for suspending ${r.name}?`,
-        ""
+        {
+          title: "Suspension reason",
+          inputLabel: "Reason",
+          confirmLabel: "Suspend",
+          placeholder: "Enter a reason",
+        }
       );
 
       if (reason === null) return;
@@ -655,9 +671,15 @@ function Panel({ onLogout }) {
 
   // INVITATION
   const invite = async (r) => {
-    if (!window.confirm(
-      `Generate a NEW temporary password and login link for ${r.name}? The old password stops working.`
-    )) return;
+    const confirmed = await confirmAction(
+      `Generate a NEW temporary password and login link for ${r.name}? The old password stops working.`,
+      {
+        title: "Generate new login details?",
+        confirmLabel: "Generate",
+      }
+    );
+
+    if (!confirmed) return;
 
     setActionId(r.id);
 
@@ -1018,13 +1040,18 @@ function Panel({ onLogout }) {
 
             <label>
               Payment mode
-              <input
+              <select
                 value={form.mode}
-                placeholder="Cash / UPI / Bank"
+                required
                 onChange={(e) =>
                   updateField("mode", e.target.value)
                 }
-              />
+              >
+                <option value="">Select payment mode</option>
+                <option value="Cash">Cash</option>
+                <option value="Online">Online</option>
+                <option value="Bank">Bank</option>
+              </select>
             </label>
 
             <label>
@@ -1618,16 +1645,21 @@ function Panel({ onLogout }) {
 
               <label>
                 Payment mode
-                <input
+                <select
                   value={renewForm.mode}
-                  placeholder="Cash / Online / UPI"
+                  required
                   onChange={(e) =>
                     setRenewForm((old) => ({
                       ...old,
                       mode: e.target.value,
                     }))
                   }
-                />
+                >
+                  <option value="">Select payment mode</option>
+                  <option value="Cash">Cash</option>
+                  <option value="Online">Online</option>
+                  <option value="Bank">Bank</option>
+                </select>
               </label>
 
               <label>

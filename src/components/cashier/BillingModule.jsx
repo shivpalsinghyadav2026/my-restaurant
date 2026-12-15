@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Printer } from 'lucide-react';
 import { DemoNotice, FieldError, RequiredMark, SectionHeading, SimpleTable, StatusBadge, SummaryTile } from '../shared/AdminModulePrimitives';
 import { GST, inr, usePos } from '../../store/PosStore';
+import { confirmAction } from '../../services/confirmation';
 
 const MODES = ['Cash', 'UPI', 'Card', 'Credit'];
 
@@ -154,9 +155,13 @@ const BillingModule = () => {
     w.focus();
     w.print();
   };
-  const refund = (bill) => {
+  const refund = async (bill) => {
     if (bill.refunded) return;
-    if (window.confirm(`Refund bill ${bill.id}?`)) refundBill(bill.id);
+    const confirmed = await confirmAction(`Refund bill ${bill.id}?`, {
+      title: 'Refund bill?',
+      confirmLabel: 'Refund',
+    });
+    if (confirmed) refundBill(bill.id);
   };
   const searched = bills.filter((b) => `${b.id} ${b.tableId} ${b.customer}`.toLowerCase().includes(query.toLowerCase()));
 
