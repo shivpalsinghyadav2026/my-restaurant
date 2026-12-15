@@ -28,6 +28,8 @@ const emptyForm = {
   gst: "",
   plan: "",
   paid: true,
+  mode: "",
+  reference: "",
 };
 
 const emptyPlanForm = {
@@ -43,6 +45,7 @@ const emptyPlanForm = {
 
 const normalizeRestaurant = (r) => ({
   id: r._id,
+  code: r.code || "",
   name: r.restaurantName || "",
   owner: r.ownerName || "",
   phone: r.phone || "",
@@ -51,14 +54,20 @@ const normalizeRestaurant = (r) => ({
   gst: r.gst || "",
   plan: r.plan || "",
   paid: r.paymentReceived === true,
+  isTrial: r.isTrial === true,
   active: r.isActive !== false,
+  status: r.status || (r.isActive === false ? "Suspended" : "Active"),
+  daysLeft: Number(r.daysLeft || 0),
+  startDate: r.startDate,
+  expiryDate: r.expiryDate,
+  suspendReason: r.suspendReason || "",
   createdAt: r.createdAt,
   updatedAt: r.updatedAt,
   raw: r,
 });
 
 const getStatus = (r) =>
-  r.active === false ? "Suspended" : "Active";
+  r.status || (r.active === false ? "Suspended" : "Active");
 
 const normalizePlan = (p) => ({
   id: p._id,
@@ -104,6 +113,7 @@ function Panel({ onLogout }) {
   const [planActionId, setPlanActionId] = useState(null);
 
   const [details, setDetails] = useState(null);
+  const [credentials, setCredentials] = useState(null);
   const [deleteItem, setDeleteItem] = useState(null);
   const [deletePlanItem, setDeletePlanItem] = useState(null);
 
@@ -195,7 +205,6 @@ function Panel({ onLogout }) {
   // ADD / UPDATE RESTAURANT
   const save = async (e) => {
     e.preventDefault();
-
     if (saving) return;
 
     if (
@@ -216,35 +225,36 @@ function Panel({ onLogout }) {
       return notify("Enter a valid email.", "error");
     }
 
-    if (!form.plan) {
+    if (!editingId && !form.plan) {
       return notify("Please select a plan.", "error");
     }
 
-    const payload = {
+    const details = {
       restaurantName: form.name.trim(),
       ownerName: form.owner.trim(),
       phone: form.phone.trim(),
       email: form.email.trim().toLowerCase(),
       city: form.city.trim(),
       gst: form.gst.trim(),
-      plan: form.plan,
-      paymentReceived: form.paid === true,
     };
+
+    const payload = editingId
+      ? details
+      : {
+          ...details,
+          plan: form.plan,
+          paymentReceived: form.paid === true,
+          mode: form.mode,
+          reference: (form.reference || "").trim(),
+        };
 
     setSaving(true);
     setNotice("");
 
     try {
-      let response;
-
-      if (editingId) {
-        response = await api.put(
-          `/restaurants/${editingId}`,
-          payload
-        );
-      } else {
-        response = await api.post("/restaurants", payload);
-      }
+      const response = editingId
+        ? await api.put(`/restaurants/${editingId}`, payload)
+        : await api.post("/restaurants", payload);
 
       if (!response.data.success) {
         throw new Error(response.data.message || "Request failed");
@@ -252,12 +262,15 @@ function Panel({ onLogout }) {
 
       await fetchRestaurants(false);
 
-      notify(
-        response.data.message ||
-          (editingId
-            ? "Restaurant updated successfully"
-            : "Restaurant added successfully")
-      );
+      if (!editingId) {
+        setCredentials(response.data);
+        notify(`${response.data.message} Copy the login details now.`);
+      } else {
+        notify(
+          response.data.message ||
+            "Restaurant updated successfully"
+        );
+      }
 
       setForm(null);
       setEditingId(null);
@@ -535,11 +548,23 @@ function Panel({ onLogout }) {
   };
 
   // INVITATION
-  const invite = () => {
-    notify(
-      "Invitation API abhi backend mein available nahi hai.",
-      "error"
-    );
+  const invite = async (r) => {
+    if (!window.confirm(
+      `Generate a NEW temporary password and login link for ${r.name}? The old password stops working.`
+    )) return;
+
+    setActionId(r.id);
+
+    try {
+      const { data } = await api.post(
+        `/restaurants/${r.id}/reset-password`
+      );
+      setCredentials(data);
+    } catch (err) {
+      notify(errorMessage(err), "error");
+    } finally {
+      setActionId(null);
+    }
   };
 
   const count = (status) =>
@@ -644,7 +669,10 @@ function Panel({ onLogout }) {
               <Pencil size={15} /> Edit
             </button>
 
-            <button onClick={invite}>
+            <button
+              disabled={actionId === r.id}
+              onClick={() => invite(r)}
+            >
               <Link2 size={15} /> Invite
             </button>
 
@@ -881,6 +909,31 @@ function Panel({ onLogout }) {
               />
               Payment received
             </label>
+
+            {!editingId && (
+              <>
+                <label>
+                  Payment mode
+                  <input
+                    value={form.mode}
+                    placeholder="Cash / UPI / Bank"
+                    onChange={(e) =>
+                      updateField("mode", e.target.value)
+                    }
+                  />
+                </label>
+
+                <label>
+                  Payment reference (optional)
+                  <input
+                    value={form.reference}
+                    onChange={(e) =>
+                      updateField("reference", e.target.value)
+                    }
+                  />
+                </label>
+              </>
+            )}
 
             <div className="sa-actions sa-form-actions">
               <button
@@ -1395,6 +1448,76 @@ function Panel({ onLogout }) {
                   ? <Ban size={15} />
                   : <CheckCircle2 size={15} />}
                 {details.active ? "Suspend" : "Activate"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* LOGIN CREDENTIALS */}
+      {credentials && (
+        <div className="sa-overlay">
+          <section className="sa-modal">
+            <div className="sa-modal-head">
+              <div>
+                <h2>Login details</h2>
+                <small>
+                  {credentials.restaurant?.restaurantName ||
+                    credentials.restaurant?.name ||
+                    credentials.message ||
+                    "Copy these details now."}
+                </small>
+              </div>
+
+              <button onClick={() => setCredentials(null)}>
+                <X size={19} />
+              </button>
+            </div>
+
+            <div className="sa-detail-grid">
+              {credentials.credentials &&
+                typeof credentials.credentials === "object" &&
+                Object.entries(credentials.credentials).map(
+                  ([key, value]) => (
+                    <div key={key}>
+                      <small>{key}</small>
+                      <b>{String(value || "—")}</b>
+                    </div>
+                  )
+                )}
+            </div>
+
+            <div className="sa-actions">
+              <button
+                className="sa-primary"
+                onClick={async () => {
+                  if (!navigator.clipboard) {
+                    notify(
+                      "Clipboard access is unavailable in this browser.",
+                      "error"
+                    );
+                    return;
+                  }
+
+                  try {
+                    const text = Object.entries(
+                      credentials.credentials || {}
+                    )
+                      .map(([key, value]) => `${key}: ${value}`)
+                      .join("\n");
+
+                    await navigator.clipboard.writeText(text);
+                    notify("Login details copied.");
+                  } catch (err) {
+                    notify(errorMessage(err), "error");
+                  }
+                }}
+              >
+                Copy login details
+              </button>
+
+              <button onClick={() => setCredentials(null)}>
+                Close
               </button>
             </div>
           </section>
