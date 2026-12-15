@@ -1,7 +1,9 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
+  baseURL:
+    import.meta.env.VITE_API_URL ||
+    "https://myrestaurant-backend-wa0i.onrender.com/api",
   headers: { "Content-Type": "application/json" },
   timeout: 60000, // Render free plan can take up to a minute to wake up
 });

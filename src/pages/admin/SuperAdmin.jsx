@@ -29,6 +29,7 @@ const emptyForm = {
   plan: "",
   paid: true,
   mode: "",
+  amount: "",
   reference: "",
 };
 
@@ -190,6 +191,9 @@ function Panel({ onLogout }) {
       gst: r.gst,
       plan: r.plan,
       paid: r.paid,
+      mode: "",
+      amount: "",
+      reference: "",
     });
     setPlanForm(null);
     setTab("Restaurants");
@@ -219,8 +223,18 @@ function Panel({ onLogout }) {
       return notify("Enter a valid email.", "error");
     }
 
-    if (!editingId && !form.plan) {
+    if (!form.plan) {
       return notify("Please select a plan.", "error");
+    }
+
+    const amount = Number(form.amount);
+
+    if (
+      form.amount === "" ||
+      !Number.isFinite(amount) ||
+      amount < 0
+    ) {
+      return notify("Enter a valid payment amount.", "error");
     }
 
     const details = {
@@ -232,15 +246,14 @@ function Panel({ onLogout }) {
       gst: form.gst.trim(),
     };
 
-    const payload = editingId
-      ? details
-      : {
-          ...details,
-          plan: form.plan,
-          paymentReceived: form.paid === true,
-          mode: form.mode,
-          reference: (form.reference || "").trim(),
-        };
+    const payload = {
+      ...details,
+      plan: form.plan,
+      paymentReceived: form.paid === true,
+      mode: form.mode,
+      amount,
+      reference: (form.reference || "").trim(),
+    };
 
     setSaving(true);
     setNotice("");
@@ -454,7 +467,10 @@ function Panel({ onLogout }) {
         throw new Error("Restaurant details not found");
       }
 
-      setDetails(normalizeRestaurant(data.restaurant));
+      setDetails({
+        ...normalizeRestaurant(data.restaurant),
+        payments: Array.isArray(data.payments) ? data.payments : [],
+      });
     } catch (err) {
       notify(errorMessage(err), "error");
     } finally {
@@ -489,7 +505,12 @@ function Panel({ onLogout }) {
         old.map((x) => x.id === r.id ? updated : x)
       );
 
-      if (details?.id === r.id) setDetails(updated);
+      if (details?.id === r.id) {
+        setDetails((old) => ({
+          ...updated,
+          payments: old?.payments || [],
+        }));
+      }
 
       notify(data.message || "Restaurant status updated");
     } catch (err) {
@@ -892,30 +913,39 @@ function Panel({ onLogout }) {
               Payment received
             </label>
 
-            {!editingId && (
-              <>
-                <label>
-                  Payment mode
-                  <input
-                    value={form.mode}
-                    placeholder="Cash / UPI / Bank"
-                    onChange={(e) =>
-                      updateField("mode", e.target.value)
-                    }
-                  />
-                </label>
+            <label>
+              Payment mode
+              <input
+                value={form.mode}
+                placeholder="Cash / UPI / Bank"
+                onChange={(e) =>
+                  updateField("mode", e.target.value)
+                }
+              />
+            </label>
 
-                <label>
-                  Payment reference (optional)
-                  <input
-                    value={form.reference}
-                    onChange={(e) =>
-                      updateField("reference", e.target.value)
-                    }
-                  />
-                </label>
-              </>
-            )}
+            <label>
+              Payment amount
+              <input
+                type="number"
+                min="0"
+                value={form.amount}
+                required
+                onChange={(e) =>
+                  updateField("amount", e.target.value)
+                }
+              />
+            </label>
+
+            <label>
+              Payment reference (optional)
+              <input
+                value={form.reference}
+                onChange={(e) =>
+                  updateField("reference", e.target.value)
+                }
+              />
+            </label>
 
             <div className="sa-actions sa-form-actions">
               <button
@@ -1351,6 +1381,11 @@ function Panel({ onLogout }) {
                 ["GST", details.gst || "—"],
                 ["Plan", details.plan],
                 ["Payment", details.paid ? "Received" : "Pending"],
+                ["Code", details.code || "—"],
+                ["Expiry", details.expiryDate
+                  ? new Date(details.expiryDate).toLocaleString()
+                  : "—"],
+                ["Days left", String(details.daysLeft)],
                 ["Created", details.createdAt
                   ? new Date(details.createdAt).toLocaleString()
                   : "—"],
@@ -1364,6 +1399,20 @@ function Panel({ onLogout }) {
                 </div>
               ))}
             </div>
+
+            {!!details.payments?.length && (
+              <div className="sa-detail-grid">
+                {details.payments.map((payment) => (
+                  <div key={payment._id}>
+                    <small>{payment.invoiceNo || "Payment"}</small>
+                    <b>
+                      ₹{payment.total} · {payment.mode || "—"}
+                      {payment.reference ? ` · ${payment.reference}` : ""}
+                    </b>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="sa-actions">
               <button onClick={() => {
