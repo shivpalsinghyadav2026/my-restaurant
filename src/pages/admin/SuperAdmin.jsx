@@ -36,9 +36,6 @@ const emptyPlanForm = {
   name: "",
   price: "",
   validity: 30,
-  devices: 5,
-  maxStaff: 5,
-  maxOrders: 1000,
   features: "",
   status: "active",
 };
@@ -74,9 +71,6 @@ const normalizePlan = (p) => ({
   name: p.name || "",
   price: Number(p.price || 0),
   validity: Number(p.validity || 0),
-  devices: Number(p.devices || 0),
-  maxStaff: Number(p.maxStaff || 0),
-  maxOrders: Number(p.maxOrders || 0),
   features: Array.isArray(p.features) ? p.features : [],
   status: p.status || "active",
   createdAt: p.createdAt,
@@ -297,9 +291,6 @@ function Panel({ onLogout }) {
       name: p.name,
       price: String(p.price),
       validity: String(p.validity),
-      devices: String(p.devices),
-      maxStaff: String(p.maxStaff),
-      maxOrders: String(p.maxOrders),
       features: p.features.join(", "),
       status: p.status,
     });
@@ -322,9 +313,6 @@ function Panel({ onLogout }) {
     const numericFields = [
       ["price", "Price"],
       ["validity", "Validity"],
-      ["devices", "Devices"],
-      ["maxStaff", "Maximum staff"],
-      ["maxOrders", "Maximum orders"],
     ];
 
     for (const [key, label] of numericFields) {
@@ -347,9 +335,6 @@ function Panel({ onLogout }) {
       name,
       price: Number(planForm.price),
       validity: Number(planForm.validity),
-      devices: Number(planForm.devices),
-      maxStaff: Number(planForm.maxStaff),
-      maxOrders: Number(planForm.maxOrders),
       features: planForm.features
         .split(",")
         .map((item) => item.trim())
@@ -411,9 +396,6 @@ function Panel({ onLogout }) {
         name: p.name,
         price: p.price,
         validity: p.validity,
-        devices: p.devices,
-        maxStaff: p.maxStaff,
-        maxOrders: p.maxOrders,
         features: p.features,
         status: nextStatus,
       };
@@ -1016,43 +998,6 @@ function Panel({ onLogout }) {
               />
             </label>
 
-            <label>
-              Devices *
-              <input
-                type="number"
-                min="0"
-                value={planForm.devices}
-                required
-                onChange={(e) =>
-                  updatePlanField("devices", e.target.value)
-                }
-              />
-            </label>
-
-            <label>
-              Maximum Staff
-              <input
-                type="number"
-                min="0"
-                value={planForm.maxStaff}
-                onChange={(e) =>
-                  updatePlanField("maxStaff", e.target.value)
-                }
-              />
-            </label>
-
-            <label>
-              Maximum Orders
-              <input
-                type="number"
-                min="0"
-                value={planForm.maxOrders}
-                onChange={(e) =>
-                  updatePlanField("maxOrders", e.target.value)
-                }
-              />
-            </label>
-
             <label className="sa-full">
               Features
               <textarea
@@ -1264,21 +1209,6 @@ function Panel({ onLogout }) {
                   <div className="sa-plan-price">
                     ₹{p.price}
                     <small> / {p.validity} days</small>
-                  </div>
-
-                  <div className="sa-plan-limits">
-                    <div>
-                      <span>Devices</span>
-                      <b>{p.devices}</b>
-                    </div>
-                    <div>
-                      <span>Maximum Staff</span>
-                      <b>{p.maxStaff}</b>
-                    </div>
-                    <div>
-                      <span>Maximum Orders</span>
-                      <b>{p.maxOrders}</b>
-                    </div>
                   </div>
 
                   <div className="sa-plan-features">
@@ -1820,10 +1750,6 @@ const css = `
 .sa-plan-card h2{font-size:20px;text-transform:capitalize}
 .sa-plan-price{font-size:31px;font-weight:800;color:#0d3b32}
 .sa-plan-price small{font-size:12px;font-weight:500;color:#71877e}
-.sa-plan-limits{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;background:#f3f8f6;padding:12px;border-radius:12px}
-.sa-plan-limits div{display:flex;flex-direction:column;gap:5px;min-width:0}
-.sa-plan-limits span{font-size:10px;color:#71877e}
-.sa-plan-limits b{font-size:15px;overflow-wrap:anywhere}
 .sa-plan-features{display:flex;flex-direction:column;gap:9px;min-height:80px}
 .sa-plan-features>b{font-size:12px;margin-bottom:2px}
 .sa-plan-features span{display:flex;align-items:center;gap:7px;font-size:12px;color:#385c51}
