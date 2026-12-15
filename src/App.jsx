@@ -4,7 +4,10 @@ import Navbar from './components/Navbar';
 import { PosProvider } from './store/PosStore';
 import LoginModal from './components/LoginModal';
 import ConfirmationDialog from './components/ConfirmationDialog';
-import { RESTAURANT_TOKEN_KEY } from './services/api';
+import {
+  RESTAURANT_TOKEN_KEY,
+  RESTAURANT_USER_KEY,
+} from './services/api';
 import Footer from './components/Footer';
 import AdminPanel from './pages/admin/AdminPanel';
 import About from './pages/About';
@@ -26,15 +29,18 @@ const initialManagerPermissions = {
   reports: true,
 };
 
-const RESTAURANT_USER_KEY = 'restaurant-user';
-
 const getStoredRestaurantUser = () => {
   if (!localStorage.getItem(RESTAURANT_TOKEN_KEY)) return null;
 
   try {
-    return JSON.parse(localStorage.getItem(RESTAURANT_USER_KEY));
+    const savedUser =
+      localStorage.getItem(RESTAURANT_USER_KEY) ||
+      sessionStorage.getItem(RESTAURANT_USER_KEY);
+
+    return savedUser ? JSON.parse(savedUser) : null;
   } catch {
     localStorage.removeItem(RESTAURANT_USER_KEY);
+    sessionStorage.removeItem(RESTAURANT_USER_KEY);
     return null;
   }
 };
@@ -47,9 +53,12 @@ function AppContent() {
   const navigate = useNavigate();
   const isAdminRoute = location.pathname.startsWith('/admin');
   const showPublicLayout = !isAdminRoute && location.pathname !== '/super-admin';
+  const resolvedUser = currentUser || getStoredRestaurantUser();
 
   const handleLogin = (user) => {
-    localStorage.setItem(RESTAURANT_USER_KEY, JSON.stringify(user));
+    const savedUser = JSON.stringify(user);
+    localStorage.setItem(RESTAURANT_USER_KEY, savedUser);
+    sessionStorage.setItem(RESTAURANT_USER_KEY, savedUser);
     setCurrentUser(user);
     setIsLoginOpen(false);
     navigate('/admin');
@@ -58,6 +67,7 @@ function AppContent() {
   const handleLogout = () => {
     localStorage.removeItem(RESTAURANT_TOKEN_KEY);
     localStorage.removeItem(RESTAURANT_USER_KEY);
+    sessionStorage.removeItem(RESTAURANT_USER_KEY);
     setCurrentUser(null);
     setIsLoginOpen(false);
     navigate('/');
@@ -77,7 +87,7 @@ function AppContent() {
             path="/admin"
             element={
               <AdminPanel
-                user={currentUser}
+                user={resolvedUser}
                 onLogout={handleLogout}
                 managerPermissions={managerPermissions}
                 onManagerPermissionsChange={setManagerPermissions}

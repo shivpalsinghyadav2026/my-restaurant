@@ -2,6 +2,7 @@ import axios from "axios";
 
 export const SUPERADMIN_TOKEN_KEY = "superadmin-token";
 export const RESTAURANT_TOKEN_KEY = "restaurant-token";
+export const RESTAURANT_USER_KEY = "restaurant-user";
 
 const getTokenKey = (url = "") => {
   const path = url.split("?")[0];
