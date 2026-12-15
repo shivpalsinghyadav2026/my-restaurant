@@ -5,7 +5,7 @@ import {
   Plus, Search, Store, Pencil, Trash2, Eye, X,
   Link2, RefreshCw, Ban, CheckCircle2, Filter,
   ChevronLeft, ChevronRight, ToggleLeft, ToggleRight,
-  Copy, Check, MessageCircle
+  Copy, Check, MessageCircle, KeyRound
 } from "lucide-react";
 
 import api, {
@@ -114,6 +114,13 @@ function Panel({ onLogout }) {
   const [details, setDetails] = useState(null);
   const [credentials, setCredentials] = useState(null);
   const [copyStatus, setCopyStatus] = useState("idle");
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [passwordSaving, setPasswordSaving] = useState(false);
   const [renewItem, setRenewItem] = useState(null);
   const [renewForm, setRenewForm] = useState(null);
   const [deleteItem, setDeleteItem] = useState(null);
@@ -164,6 +171,54 @@ function Panel({ onLogout }) {
       "_blank",
       "noopener,noreferrer"
     );
+  };
+
+  const changePassword = async (e) => {
+    e.preventDefault();
+
+    if (passwordSaving) return;
+
+    if (
+      !passwordForm.currentPassword ||
+      !passwordForm.newPassword ||
+      !passwordForm.confirmPassword
+    ) {
+      return notify("Please fill all password fields.", "error");
+    }
+
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      return notify("New passwords do not match.", "error");
+    }
+
+    if (passwordForm.newPassword.length < 6) {
+      return notify("New password must be at least 6 characters.", "error");
+    }
+
+    setPasswordSaving(true);
+    setNotice("");
+
+    try {
+      const { data } = await api.post("/superadmin/change-password", {
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+
+      if (!data.success) {
+        throw new Error(data.message || "Password change failed");
+      }
+
+      setChangePasswordOpen(false);
+      setPasswordForm({
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
+      });
+      notify(data.message || "Password changed successfully");
+    } catch (err) {
+      notify(errorMessage(err), "error");
+    } finally {
+      setPasswordSaving(false);
+    }
   };
 
   // GET ALL RESTAURANTS
@@ -913,6 +968,9 @@ function Panel({ onLogout }) {
         <div className="sa-profile">
           <i>SA</i>
           <b>Super Admin</b>
+          <button onClick={() => setChangePasswordOpen(true)}>
+            <KeyRound size={16} /> Change password
+          </button>
           <button onClick={onLogout}>
             <LogOut size={16} /> Log out
           </button>
@@ -1824,6 +1882,78 @@ function Panel({ onLogout }) {
               </button>
             </div>
           </section>
+        </div>
+      )}
+
+      {/* CHANGE SUPERADMIN PASSWORD */}
+      {changePasswordOpen && (
+        <div className="sa-overlay">
+          <form
+            className="sa-modal"
+            onSubmit={changePassword}
+          >
+            <div className="sa-modal-head">
+              <div>
+                <h2>Change password</h2>
+                <small>Use your current password to set a new one.</small>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setChangePasswordOpen(false)}
+              >
+                <X size={19} />
+              </button>
+            </div>
+
+            <div className="sa-form">
+              {[
+                ["currentPassword", "Current password"],
+                ["newPassword", "New password"],
+                ["confirmPassword", "Confirm new password"],
+              ].map(([key, label]) => (
+                <label key={key} className="sa-full">
+                  {label}
+                  <input
+                    type="password"
+                    value={passwordForm[key]}
+                    autoComplete={
+                      key === "currentPassword"
+                        ? "current-password"
+                        : "new-password"
+                    }
+                    required
+                    onChange={(e) =>
+                      setPasswordForm((old) => ({
+                        ...old,
+                        [key]: e.target.value,
+                      }))
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+
+            <div className="sa-actions">
+              <button
+                className="sa-primary"
+                type="submit"
+                disabled={passwordSaving}
+              >
+                {passwordSaving
+                  ? "Changing..."
+                  : "Change password"}
+              </button>
+
+              <button
+                type="button"
+                disabled={passwordSaving}
+                onClick={() => setChangePasswordOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
