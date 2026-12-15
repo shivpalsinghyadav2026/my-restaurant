@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import { Coffee } from 'lucide-react';
+import { Coffee, Eye, EyeOff, KeyRound, X } from 'lucide-react';
+import api, { errorMessage } from '../../services/api';
 import AdminSidebar from '../../components/admin/AdminSidebar';
 import AdminTopbar from '../../components/admin/AdminTopbar';
 import ManagerAccessNotice from '../../components/manager/ManagerAccessNotice';
@@ -19,11 +20,26 @@ import { waiterModuleIds } from '../waiter/moduleIds';
 const AdminPanel = ({
   user,
   onLogout,
+  onUserUpdate,
   managerPermissions,
   onManagerPermissionsChange,
 }) => {
   const [activeModule, setActiveModule] = useState('overview');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [visiblePasswords, setVisiblePasswords] = useState({
+    currentPassword: false,
+    newPassword: false,
+    confirmPassword: false,
+  });
   const rolePages = {
     owner: OwnerPage,
     manager: ManagerPage,
@@ -50,6 +66,56 @@ const AdminPanel = ({
   const title = ADMIN_MODULES.find((module) => module.id === currentModule)?.label || 'Overview';
   const WorkspacePage = rolePages[user.role];
 
+  const changePassword = async (event) => {
+    event.preventDefault();
+    setPasswordError('');
+    setPasswordSuccess('');
+
+    if (
+      !passwordForm.currentPassword ||
+      !passwordForm.newPassword ||
+      !passwordForm.confirmPassword
+    ) {
+      setPasswordError('Please fill all password fields.');
+      return;
+    }
+
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      setPasswordError('New passwords do not match.');
+      return;
+    }
+
+    if (passwordForm.newPassword.length < 6) {
+      setPasswordError('New password must be at least 6 characters.');
+      return;
+    }
+
+    setPasswordSaving(true);
+
+    try {
+      const { data } = await api.post('/auth/change-password', {
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+      });
+
+      if (!data.success) {
+        throw new Error(data.message || 'Password change failed');
+      }
+
+      onUserUpdate?.(data.user);
+      setPasswordSuccess(data.message || 'Password changed successfully');
+      setPasswordForm({
+        currentPassword: '',
+        newPassword: '',
+        confirmPassword: '',
+      });
+    } catch (err) {
+      setPasswordError(errorMessage(err));
+    } finally {
+      setPasswordSaving(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-stone-100">
       <AdminSidebar
@@ -59,6 +125,12 @@ const AdminPanel = ({
         onSelect={setActiveModule}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
+        onChangePassword={() => {
+          setPasswordError('');
+          setPasswordSuccess('');
+          setPasswordOpen(true);
+        }}
+        onLogout={onLogout}
       />
       <div className="min-h-screen lg:ml-72">
         <AdminTopbar
@@ -67,7 +139,6 @@ const AdminPanel = ({
           modules={visibleModules}
           onSelectModule={setActiveModule}
           onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
-          onLogout={onLogout}
         />
         <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           {user.role === 'manager' && <ManagerAccessNotice />}
@@ -84,6 +155,111 @@ const AdminPanel = ({
           <span className="inline-flex items-center gap-1.5"><Coffee size={13} /> Koppee POS demo workspace · Sample data only</span>
         </footer>
       </div>
+      {passwordOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !passwordSaving) {
+              setPasswordOpen(false);
+            }
+          }}
+        >
+          <form
+            onSubmit={changePassword}
+            className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-100 text-orange-700">
+                  <KeyRound size={22} />
+                </span>
+                <div>
+                  <h2 className="text-xl font-semibold text-stone-900">Change password</h2>
+                  <p className="mt-1 text-xs text-stone-500">Update your account password</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close"
+                disabled={passwordSaving}
+                onClick={() => setPasswordOpen(false)}
+                className="rounded-full p-2 text-stone-500 hover:bg-stone-100"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {passwordError && (
+              <p role="alert" className="mt-5 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+                {passwordError}
+              </p>
+            )}
+            {passwordSuccess && (
+              <p role="status" className="mt-5 rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700">
+                {passwordSuccess}
+              </p>
+            )}
+
+            <div className="mt-5 space-y-4">
+              {[
+                ['currentPassword', 'Current password'],
+                ['newPassword', 'New password'],
+                ['confirmPassword', 'Confirm new password'],
+              ].map(([key, label]) => (
+                <label key={key} className="block text-sm font-semibold text-stone-700">
+                  {label}
+                  <span className="relative mt-2 block">
+                    <input
+                      type={visiblePasswords[key] ? 'text' : 'password'}
+                      value={passwordForm[key]}
+                      autoComplete={key === 'currentPassword' ? 'current-password' : 'new-password'}
+                      required
+                      onChange={(event) =>
+                        setPasswordForm((old) => ({
+                          ...old,
+                          [key]: event.target.value,
+                        }))
+                      }
+                      className="w-full rounded-xl border border-stone-300 px-4 py-3 pr-12 font-normal outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
+                    />
+                    <button
+                      type="button"
+                      aria-label={visiblePasswords[key] ? `Hide ${label}` : `Show ${label}`}
+                      onClick={() =>
+                        setVisiblePasswords((old) => ({
+                          ...old,
+                          [key]: !old[key],
+                        }))
+                      }
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-stone-500 hover:bg-stone-100"
+                    >
+                      {visiblePasswords[key] ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={passwordSaving}
+                onClick={() => setPasswordOpen(false)}
+                className="rounded-xl border border-stone-300 px-5 py-2.5 text-sm font-semibold text-stone-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={passwordSaving}
+                className="rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
+              >
+                {passwordSaving ? 'Changing...' : 'Change password'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

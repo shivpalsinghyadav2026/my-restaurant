@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Bell, LogOut, Menu, Search } from 'lucide-react';
+import { Bell, Menu, Search } from 'lucide-react';
 import { usePos } from '../../store/PosStore';
 
-const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar, onLogout }) => {
+const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [query, setQuery] = useState('');
@@ -102,15 +102,6 @@ const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar, on
         <p className="max-w-32 truncate text-sm font-semibold text-stone-800">{user.name}</p>
         <p className="text-xs capitalize text-stone-500">{user.role}</p>
       </div>
-      <button
-        type="button"
-        onClick={onLogout}
-        aria-label="Sign out"
-        className="inline-flex items-center gap-2 rounded-xl border border-stone-200 px-3 py-2 text-sm font-medium text-stone-700 transition-colors hover:border-orange-300 hover:text-orange-700"
-      >
-        <LogOut size={16} />
-        <span className="hidden sm:inline">Sign out</span>
-      </button>
     </div>
   </header>
   );

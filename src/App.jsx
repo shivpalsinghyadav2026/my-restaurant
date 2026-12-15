@@ -73,6 +73,15 @@ function AppContent() {
     navigate('/');
   };
 
+  const handleUserUpdate = (user) => {
+    if (!user) return;
+
+    const savedUser = JSON.stringify(user);
+    localStorage.setItem(RESTAURANT_USER_KEY, savedUser);
+    sessionStorage.setItem(RESTAURANT_USER_KEY, savedUser);
+    setCurrentUser(user);
+  };
+
   return (
     <div className="min-h-screen font-sans antialiased text-gray-800">
       {showPublicLayout && <Navbar onLoginClick={() => setIsLoginOpen(true)} />}
@@ -89,6 +98,7 @@ function AppContent() {
               <AdminPanel
                 user={resolvedUser}
                 onLogout={handleLogout}
+                onUserUpdate={handleUserUpdate}
                 managerPermissions={managerPermissions}
                 onManagerPermissionsChange={setManagerPermissions}
               />

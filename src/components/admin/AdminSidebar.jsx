@@ -4,7 +4,9 @@ import {
   ChefHat,
   ClipboardList,
   Coffee,
+  KeyRound,
   LayoutDashboard,
+  LogOut,
   Package,
   Receipt,
   Settings,
@@ -35,7 +37,16 @@ const icons = {
   settings: Settings,
 };
 
-const AdminSidebar = ({ user, modules, activeModule, onSelect, isOpen, onClose }) => (
+const AdminSidebar = ({
+  user,
+  modules,
+  activeModule,
+  onSelect,
+  isOpen,
+  onClose,
+  onChangePassword,
+  onLogout,
+}) => (
   <>
     {isOpen && (
       <button
@@ -93,8 +104,26 @@ const AdminSidebar = ({ user, modules, activeModule, onSelect, isOpen, onClose }
         })}
       </nav>
 
-      <div className="border-t border-white/10 px-6 py-4">
-        <p className="text-xs text-stone-400">Koppee POS · Demo workspace</p>
+      <div className="border-t border-white/10 px-3 py-4">
+        <button
+          type="button"
+          onClick={() => {
+            onChangePassword();
+            onClose();
+          }}
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-stone-300 hover:bg-white/10 hover:text-white"
+        >
+          <KeyRound size={18} />
+          Change password
+        </button>
+        <button
+          type="button"
+          onClick={onLogout}
+          className="mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-red-300 hover:bg-red-500/10 hover:text-red-200"
+        >
+          <LogOut size={18} />
+          Log out
+        </button>
       </div>
     </aside>
   </>

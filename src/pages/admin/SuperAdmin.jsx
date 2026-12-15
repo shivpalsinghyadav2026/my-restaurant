@@ -5,7 +5,7 @@ import {
   Plus, Search, Store, Pencil, Trash2, Eye, X,
   Link2, RefreshCw, Ban, CheckCircle2, Filter,
   ChevronLeft, ChevronRight, ToggleLeft, ToggleRight,
-  Copy, Check, MessageCircle, KeyRound
+  Copy, Check, MessageCircle, KeyRound, EyeOff
 } from "lucide-react";
 
 import api, {
@@ -121,6 +121,11 @@ function Panel({ onLogout }) {
     confirmPassword: "",
   });
   const [passwordSaving, setPasswordSaving] = useState(false);
+  const [visiblePasswords, setVisiblePasswords] = useState({
+    currentPassword: false,
+    newPassword: false,
+    confirmPassword: false,
+  });
   const [renewItem, setRenewItem] = useState(null);
   const [renewForm, setRenewForm] = useState(null);
   const [deleteItem, setDeleteItem] = useState(null);
@@ -1912,24 +1917,46 @@ function Panel({ onLogout }) {
                 ["newPassword", "New password"],
                 ["confirmPassword", "Confirm new password"],
               ].map(([key, label]) => (
-                <label key={key} className="sa-full">
+                <label key={key} className="sa-full sa-password-field">
                   {label}
-                  <input
-                    type="password"
-                    value={passwordForm[key]}
-                    autoComplete={
-                      key === "currentPassword"
-                        ? "current-password"
-                        : "new-password"
-                    }
-                    required
-                    onChange={(e) =>
-                      setPasswordForm((old) => ({
-                        ...old,
-                        [key]: e.target.value,
-                      }))
-                    }
-                  />
+                  <span>
+                    <input
+                      type={
+                        visiblePasswords[key] ? "text" : "password"
+                      }
+                      value={passwordForm[key]}
+                      autoComplete={
+                        key === "currentPassword"
+                          ? "current-password"
+                          : "new-password"
+                      }
+                      required
+                      onChange={(e) =>
+                        setPasswordForm((old) => ({
+                          ...old,
+                          [key]: e.target.value,
+                        }))
+                      }
+                    />
+                    <button
+                      type="button"
+                      aria-label={
+                        visiblePasswords[key]
+                          ? `Hide ${label.toLowerCase()}`
+                          : `Show ${label.toLowerCase()}`
+                      }
+                      onClick={() =>
+                        setVisiblePasswords((old) => ({
+                          ...old,
+                          [key]: !old[key],
+                        }))
+                      }
+                    >
+                      {visiblePasswords[key]
+                        ? <EyeOff size={18} />
+                        : <Eye size={18} />}
+                    </button>
+                  </span>
                 </label>
               ))}
             </div>
@@ -2163,6 +2190,10 @@ const css = `
 .sa :focus-visible{outline:3px solid #e0a938;outline-offset:2px}
 .sa .sa-primary{background:#0d3b32;border-color:#0d3b32;color:#fff}
 .sa .sa-primary:hover{background:#1b574a;color:#fff}
+.sa .sa-password-field>span{position:relative;display:block}
+.sa .sa-password-field input{width:100%;padding-right:45px}
+.sa .sa-password-field>span>button{position:absolute;right:5px;top:50%;transform:translateY(-50%);border:0;padding:7px;background:transparent;color:#56756d}
+.sa .sa-password-field>span>button:hover:not(:disabled){background:#edf4f2;color:#0d3b32}
 .sa .sa-copy-copying,.sa .sa-copy-copied{background:#071f18;border-color:#071f18;color:#fff}
 .sa .sa-copy-copying:hover:not(:disabled),.sa .sa-copy-copied:hover:not(:disabled){background:#071f18;border-color:#071f18;color:#fff}
 .sa .sa-whatsapp{background:#25d366;border-color:#25d366;color:#fff}
