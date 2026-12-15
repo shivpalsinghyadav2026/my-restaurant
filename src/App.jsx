@@ -4,6 +4,7 @@ import Navbar from './components/Navbar';
 import { PosProvider } from './store/PosStore';
 import LoginModal from './components/LoginModal';
 import ConfirmationDialog from './components/ConfirmationDialog';
+import { RESTAURANT_TOKEN_KEY } from './services/api';
 import Footer from './components/Footer';
 import AdminPanel from './pages/admin/AdminPanel';
 import About from './pages/About';
@@ -25,9 +26,22 @@ const initialManagerPermissions = {
   reports: true,
 };
 
+const RESTAURANT_USER_KEY = 'restaurant-user';
+
+const getStoredRestaurantUser = () => {
+  if (!localStorage.getItem(RESTAURANT_TOKEN_KEY)) return null;
+
+  try {
+    return JSON.parse(localStorage.getItem(RESTAURANT_USER_KEY));
+  } catch {
+    localStorage.removeItem(RESTAURANT_USER_KEY);
+    return null;
+  }
+};
+
 function AppContent() {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
-  const [currentUser, setCurrentUser] = useState(null);
+  const [currentUser, setCurrentUser] = useState(getStoredRestaurantUser);
   const [managerPermissions, setManagerPermissions] = useState(initialManagerPermissions);
   const location = useLocation();
   const navigate = useNavigate();
@@ -35,12 +49,15 @@ function AppContent() {
   const showPublicLayout = !isAdminRoute && location.pathname !== '/super-admin';
 
   const handleLogin = (user) => {
+    localStorage.setItem(RESTAURANT_USER_KEY, JSON.stringify(user));
     setCurrentUser(user);
     setIsLoginOpen(false);
     navigate('/admin');
   };
 
   const handleLogout = () => {
+    localStorage.removeItem(RESTAURANT_TOKEN_KEY);
+    localStorage.removeItem(RESTAURANT_USER_KEY);
     setCurrentUser(null);
     setIsLoginOpen(false);
     navigate('/');
