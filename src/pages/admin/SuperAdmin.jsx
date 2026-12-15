@@ -109,6 +109,8 @@ function Panel({ onLogout }) {
 
   const [details, setDetails] = useState(null);
   const [credentials, setCredentials] = useState(null);
+  const [renewItem, setRenewItem] = useState(null);
+  const [renewForm, setRenewForm] = useState(null);
   const [deleteItem, setDeleteItem] = useState(null);
   const [deletePlanItem, setDeletePlanItem] = useState(null);
 
@@ -486,13 +488,31 @@ function Panel({ onLogout }) {
       `${next ? "Activate" : "Suspend"} ${r.name}?`
     )) return;
 
+    let reason = "";
+
+    if (!next) {
+      reason = window.prompt(
+        `Reason for suspending ${r.name}?`,
+        ""
+      );
+
+      if (reason === null) return;
+      reason = reason.trim();
+
+      if (!reason) {
+        return notify("Please enter a suspension reason.", "error");
+      }
+    }
+
     setActionId(r.id);
     setNotice("");
 
     try {
       const { data } = await api.patch(
         `/restaurants/${r.id}/status`,
-        { isActive: next }
+        next
+          ? { isActive: true }
+          : { isActive: false, reason }
       );
 
       if (!data.success) {
@@ -513,6 +533,89 @@ function Panel({ onLogout }) {
       }
 
       notify(data.message || "Restaurant status updated");
+    } catch (err) {
+      notify(errorMessage(err), "error");
+    } finally {
+      setActionId(null);
+    }
+  };
+
+  const openRenew = (r) => {
+    const plan = plans.find(
+      (item) => item.name.toLowerCase() === r.plan.toLowerCase()
+    );
+
+    setRenewItem(r);
+    setRenewForm({
+      plan: r.plan,
+      days: "30",
+      amount: plan ? String(plan.price) : "",
+      mode: "",
+      reference: "",
+      note: "",
+    });
+  };
+
+  const renewRestaurant = async (e) => {
+    e.preventDefault();
+
+    if (!renewItem || actionId) return;
+
+    const days = Number(renewForm.days);
+    const amount = Number(renewForm.amount);
+
+    if (
+      !renewForm.plan.trim() ||
+      !Number.isFinite(days) ||
+      days < 1 ||
+      !Number.isFinite(amount) ||
+      amount < 0
+    ) {
+      return notify(
+        "Enter a valid plan, days, and payment amount.",
+        "error"
+      );
+    }
+
+    setActionId(renewItem.id);
+    setNotice("");
+
+    try {
+      const { data } = await api.post(
+        `/restaurants/${renewItem.id}/renew`,
+        {
+          plan: renewForm.plan.trim(),
+          days,
+          amount,
+          mode: renewForm.mode.trim(),
+          reference: renewForm.reference.trim(),
+          note: renewForm.note.trim(),
+        }
+      );
+
+      if (!data.success || !data.restaurant) {
+        throw new Error(data.message || "Renewal failed");
+      }
+
+      const updated = normalizeRestaurant(data.restaurant);
+
+      setList((old) =>
+        old.map((r) => r.id === renewItem.id ? updated : r)
+      );
+
+      if (details?.id === renewItem.id) {
+        setDetails((old) => ({
+          ...updated,
+          payments: [
+            ...(old?.payments || []),
+            data.payment,
+          ].filter(Boolean),
+        }));
+      }
+
+      setRenewItem(null);
+      setRenewForm(null);
+      notify(data.message || "Restaurant renewed successfully");
     } catch (err) {
       notify(errorMessage(err), "error");
     } finally {
@@ -1428,8 +1531,155 @@ function Panel({ onLogout }) {
                   : <CheckCircle2 size={15} />}
                 {details.active ? "Suspend" : "Activate"}
               </button>
+
+              <button onClick={() => openRenew(details)}>
+                <CreditCard size={15} /> Renew
+              </button>
             </div>
           </section>
+        </div>
+      )}
+
+      {/* RENEW RESTAURANT */}
+      {renewItem && renewForm && (
+        <div className="sa-overlay">
+          <form
+            className="sa-modal"
+            onSubmit={renewRestaurant}
+          >
+            <div className="sa-modal-head">
+              <div>
+                <h2>Renew {renewItem.name}</h2>
+                <small>
+                  Current expiry:{" "}
+                  {renewItem.expiryDate
+                    ? new Date(renewItem.expiryDate).toLocaleString()
+                    : "—"}
+                </small>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setRenewItem(null);
+                  setRenewForm(null);
+                }}
+              >
+                <X size={19} />
+              </button>
+            </div>
+
+            <div className="sa-form">
+              <label>
+                Plan
+                <input
+                  value={renewForm.plan}
+                  required
+                  onChange={(e) =>
+                    setRenewForm((old) => ({
+                      ...old,
+                      plan: e.target.value,
+                    }))
+                  }
+                />
+              </label>
+
+              <label>
+                Days
+                <input
+                  type="number"
+                  min="1"
+                  value={renewForm.days}
+                  required
+                  onChange={(e) =>
+                    setRenewForm((old) => ({
+                      ...old,
+                      days: e.target.value,
+                    }))
+                  }
+                />
+              </label>
+
+              <label>
+                Amount
+                <input
+                  type="number"
+                  min="0"
+                  value={renewForm.amount}
+                  required
+                  onChange={(e) =>
+                    setRenewForm((old) => ({
+                      ...old,
+                      amount: e.target.value,
+                    }))
+                  }
+                />
+              </label>
+
+              <label>
+                Payment mode
+                <input
+                  value={renewForm.mode}
+                  placeholder="Cash / Online / UPI"
+                  onChange={(e) =>
+                    setRenewForm((old) => ({
+                      ...old,
+                      mode: e.target.value,
+                    }))
+                  }
+                />
+              </label>
+
+              <label>
+                Reference
+                <input
+                  value={renewForm.reference}
+                  onChange={(e) =>
+                    setRenewForm((old) => ({
+                      ...old,
+                      reference: e.target.value,
+                    }))
+                  }
+                />
+              </label>
+
+              <label className="sa-full">
+                Note
+                <textarea
+                  rows="3"
+                  value={renewForm.note}
+                  onChange={(e) =>
+                    setRenewForm((old) => ({
+                      ...old,
+                      note: e.target.value,
+                    }))
+                  }
+                />
+              </label>
+            </div>
+
+            <div className="sa-actions">
+              <button
+                className="sa-primary"
+                type="submit"
+                disabled={actionId === renewItem.id}
+              >
+                {actionId === renewItem.id
+                  ? "Renewing..."
+                  : "Renew restaurant"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setRenewItem(null);
+                  setRenewForm(null);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

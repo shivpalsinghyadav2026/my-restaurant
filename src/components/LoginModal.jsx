@@ -1,13 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Coffee, Loader2, Lock, Phone, X } from 'lucide-react';
-
-const demoAccounts = {
-  admin: { id: 'admin', name: 'Koppee Owner', role: 'owner' },
-  manager: { id: 'manager', name: 'Demo Manager', role: 'manager' },
-  cashier: { id: 'cashier', name: 'Demo Cashier', role: 'cashier' },
-  waiter: { id: 'waiter', name: 'Demo Waiter', role: 'waiter' },
-  kitchen: { id: 'kitchen', name: 'Demo Kitchen', role: 'kitchen' },
-};
+import api, { errorMessage } from '../services/api';
 
 const roleLabels = {
   owner: 'Owner (Admin)',
@@ -18,7 +11,9 @@ const roleLabels = {
 };
 
 const LoginModal = ({ isOpen, onClose, onLogin }) => {
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(
+    () => new URLSearchParams(window.location.search).get('loginId') || ''
+  );
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -35,22 +30,30 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [isOpen, loading, onClose]);
 
-  const handleLogin = (event) => {
+  const handleLogin = async (event) => {
     event.preventDefault();
     setLoading(true);
     setError('');
     setSuccess('');
 
-    window.setTimeout(() => {
-      const account = demoAccounts[phone.trim().toLowerCase()];
-      if (account && password === '123') {
-        setSuccess(`Opening ${roleLabels[account.role]} workspace...`);
-        window.setTimeout(() => onLogin(account), 500);
-      } else {
-        setError('Those details did not match a demo account. Check the account IDs below.');
+    try {
+      const { data } = await api.post('/auth/login', {
+        username: phone.trim(),
+        password,
+      });
+
+      if (!data.token || !data.user) {
+        throw new Error('Invalid login response');
       }
+
+      localStorage.setItem('koppee-token', data.token);
+      setSuccess(`Opening ${roleLabels[data.user.role] || data.user.role} workspace...`);
+      window.setTimeout(() => onLogin(data.user), 300);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
       setLoading(false);
-    }, 500);
+    }
   };
 
   if (!isOpen) return null;
@@ -104,7 +107,7 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
           <form onSubmit={handleLogin} className="space-y-5">
             <div>
               <label htmlFor="staff-phone" className="mb-2 block text-sm font-semibold text-stone-700">
-                Employee ID or demo role ID
+                Login ID
               </label>
               <div className="login-field">
                 <Phone size={18} className="login-field-icon" />
@@ -112,7 +115,7 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
                   id="staff-phone"
                   type="text"
                   autoComplete="username"
-                  placeholder="e.g. admin or cashier"
+                  placeholder="Enter your login ID"
                   value={phone}
                   onChange={(event) => setPhone(event.target.value)}
                   disabled={loading}
@@ -151,13 +154,6 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
             </button>
           </form>
 
-          <div className="mt-6 rounded-xl bg-stone-50 px-4 py-3">
-            <p className="text-center text-xs font-semibold text-stone-600">Demo access · password: 123</p>
-            <p className="mt-2 text-center text-xs leading-5 text-stone-500">
-              Owner: admin · Manager: manager · Cashier: cashier · Waiter: waiter · Kitchen: kitchen
-            </p>
-          </div>
-          
         </div>
       </section>
     </div>
