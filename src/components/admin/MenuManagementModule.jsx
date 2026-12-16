@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 
 import { confirmAction } from '../../services/confirmation';
+import api, { errorMessage } from '../../services/api';
 import {
   FieldError,
   RequiredMark,
@@ -19,51 +20,10 @@ import {
 
 import { currency } from '../../store/PosStore';
 
-// Backend API
-const API_URL = (
-  import.meta.env.VITE_API_URL ||
-  'https://myrestaurant-backend-wa0i.onrender.com/api'
-).replace(/\/$/, '');
-
-const MENU_API = `${API_URL}/menu`;
-
 const emptyItem = {
   name: '',
   cat: '',
   price: ''
-};
-
-// Get authentication token
-const getToken = () => {
-  return localStorage.getItem('koppee-token');
-};
-
-// Common API function
-const menuRequest = async (url, options = {}) => {
-  const token = getToken();
-
-  if (!token) {
-    throw new Error('Login session expired. Please log in again.');
-  }
-
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...options.headers
-    }
-  });
-
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    throw new Error(
-      data.message || data.error || 'Something went wrong.'
-    );
-  }
-
-  return data;
 };
 
 const MenuManagementModule = () => {
@@ -87,11 +47,11 @@ const MenuManagementModule = () => {
       setLoading(true);
       setError('');
 
-      const data = await menuRequest(MENU_API);
+      const { data } = await api.get('/menu');
 
       setMenu(data.menus || []);
     } catch (err) {
-      setError(err.message || 'Unable to fetch menu items.');
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -198,10 +158,7 @@ const MenuManagementModule = () => {
 
       if (editingId === null) {
         // POST - ADD MENU
-        const data = await menuRequest(MENU_API, {
-          method: 'POST',
-          body: JSON.stringify(itemData)
-        });
+        const { data } = await api.post('/menu', itemData);
 
         if (data.menu) {
           setMenu((current) => [
@@ -211,13 +168,7 @@ const MenuManagementModule = () => {
         }
       } else {
         // PUT - UPDATE MENU
-        const data = await menuRequest(
-          `${MENU_API}/${editingId}`,
-          {
-            method: 'PUT',
-            body: JSON.stringify(itemData)
-          }
-        );
+        const { data } = await api.put(`/menu/${editingId}`, itemData);
 
         if (data.menu) {
           setMenu((current) =>
@@ -232,7 +183,7 @@ const MenuManagementModule = () => {
 
       closeForm();
     } catch (err) {
-      setError(err.message || 'Unable to save menu item.');
+      setError(errorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -253,9 +204,7 @@ const MenuManagementModule = () => {
     try {
       setDeletingId(item._id);
 
-      await menuRequest(`${MENU_API}/${item._id}`, {
-        method: 'DELETE'
-      });
+      await api.delete(`/menu/${item._id}`);
 
       setMenu((current) =>
         current.filter((menuItem) =>
@@ -263,7 +212,7 @@ const MenuManagementModule = () => {
         )
       );
     } catch (err) {
-      alert(err.message || 'Unable to delete menu item.');
+      alert(errorMessage(err));
     } finally {
       setDeletingId(null);
     }

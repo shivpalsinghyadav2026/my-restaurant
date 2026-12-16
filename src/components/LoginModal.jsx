@@ -4,6 +4,7 @@ import api, {
   errorMessage,
   RESTAURANT_TOKEN_KEY,
   RESTAURANT_USER_KEY,
+  LEGACY_RESTAURANT_TOKEN_KEY,
 } from '../services/api';
 
 const roleLabels = {
@@ -51,6 +52,7 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
       }
 
       localStorage.setItem(RESTAURANT_TOKEN_KEY, data.token);
+      localStorage.removeItem(LEGACY_RESTAURANT_TOKEN_KEY);
       localStorage.setItem(RESTAURANT_USER_KEY, JSON.stringify(data.user));
       sessionStorage.setItem(RESTAURANT_USER_KEY, JSON.stringify(data.user));
       setSuccess(`Opening ${roleLabels[data.user.role] || data.user.role} workspace...`);

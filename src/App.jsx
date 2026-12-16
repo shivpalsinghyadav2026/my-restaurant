@@ -7,6 +7,8 @@ import ConfirmationDialog from './components/ConfirmationDialog';
 import {
   RESTAURANT_TOKEN_KEY,
   RESTAURANT_USER_KEY,
+  LEGACY_RESTAURANT_TOKEN_KEY,
+  getRestaurantToken,
 } from './services/api';
 import Footer from './components/Footer';
 import AdminPanel from './pages/admin/AdminPanel';
@@ -30,7 +32,7 @@ const initialManagerPermissions = {
 };
 
 const getStoredRestaurantUser = () => {
-  if (!localStorage.getItem(RESTAURANT_TOKEN_KEY)) return null;
+  if (!getRestaurantToken()) return null;
 
   try {
     const savedUser =
@@ -66,6 +68,7 @@ function AppContent() {
 
   const handleLogout = () => {
     localStorage.removeItem(RESTAURANT_TOKEN_KEY);
+    localStorage.removeItem(LEGACY_RESTAURANT_TOKEN_KEY);
     localStorage.removeItem(RESTAURANT_USER_KEY);
     sessionStorage.removeItem(RESTAURANT_USER_KEY);
     setCurrentUser(null);

@@ -9,6 +9,7 @@ const tone = {
   free: 'border-green-300 bg-green-50 text-green-800',
   busy: 'border-red-300 bg-red-50 text-red-800',
   reserved: 'border-amber-300 bg-amber-50 text-amber-800',
+  cleaning: 'border-blue-300 bg-blue-50 text-blue-800',
 };
 
 const emptyTable = {
@@ -325,6 +326,7 @@ const TablesModule = ({ user }) => {
                     <option value="free">Free</option>
                     <option value="reserved">Reserved</option>
                     <option value="busy">Busy</option>
+                    <option value="cleaning">Cleaning</option>
                   </select>
                 </label>
                 {orders.length > 0 && <p className="mt-2 text-xs">{orders.length} open order(s)</p>}

@@ -21,6 +21,7 @@ const apiToTableStatus = {
   available: 'free',
   occupied: 'busy',
   reserved: 'reserved',
+  cleaning: 'cleaning',
   free: 'free',
   busy: 'busy',
 };
@@ -28,6 +29,7 @@ const tableToApiStatus = {
   free: 'available',
   busy: 'occupied',
   reserved: 'reserved',
+  cleaning: 'cleaning',
 };
 const normalizeTables = (tables) => (Array.isArray(tables) ? tables : []).map((table, index) => ({
   ...table,
