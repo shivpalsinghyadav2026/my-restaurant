@@ -75,8 +75,8 @@ const AdminPanel = ({
     };
   }, [user?.id, profileRequestKey]);
   useEffect(() => {
-    if (user?.id) loadTables();
-  }, [user?.id, loadTables]);
+    if (user?.id && ['owner', 'manager', 'waiter', 'cashier'].includes(user.role)) loadTables();
+  }, [user?.id, user?.role, loadTables]);
   const rolePages = {
     owner: OwnerPage,
     manager: ManagerPage,
@@ -221,7 +221,7 @@ const AdminPanel = ({
           )}
         </div>
         <footer className="px-4 pb-6 text-center text-xs text-stone-400 sm:px-6 lg:px-8">
-          <span className="inline-flex items-center gap-1.5"><Coffee size={13} /> Koppee POS demo workspace · Sample data only</span>
+          <span className="inline-flex items-center gap-1.5"><Coffee size={13} /> Orders, KOT, billing and menu/table data use the backend; other demo modules stay separate</span>
         </footer>
       </div>
       {passwordOpen && (

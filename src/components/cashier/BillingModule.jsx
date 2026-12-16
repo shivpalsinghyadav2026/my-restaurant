@@ -1,10 +1,31 @@
-import { useState } from 'react';
-import { Printer } from 'lucide-react';
-import { DemoNotice, FieldError, RequiredMark, SectionHeading, SimpleTable, StatusBadge, SummaryTile } from '../shared/AdminModulePrimitives';
-import { GST, currency, getTableNumber, usePos } from '../../store/PosStore';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CreditCard, Printer, RefreshCw, RotateCcw } from 'lucide-react';
+import { RequiredMark, SectionHeading, StatusBadge } from '../shared/AdminModulePrimitives';
+import { errorMessage } from '../../services/api';
 import { confirmAction } from '../../services/confirmation';
+import {
+  getOrderHistory,
+  listOrders,
+  recordPayment,
+  recordRefund,
+} from '../../services/orderApi';
 
-const MODES = ['Cash', 'UPI', 'Card', 'Credit'];
+const METHODS = ['Cash', 'UPI', 'Card', 'Other'];
+const MONEY = (value) => `NPR ${Number(value || 0).toFixed(2)}`;
+const balanceOf = (order) => Math.max(
+  0,
+  Number(order.grandTotal || 0) - (Number(order.amountPaid || 0) - Number(order.amountRefunded || 0))
+);
+const refundableOf = (order) => Math.max(
+  0,
+  Number(order.amountPaid || 0) - Number(order.amountRefunded || 0)
+);
+
+const makeIdempotencyKey = (kind) => {
+  const identifier = globalThis.crypto?.randomUUID?.()
+    || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `${kind}-${identifier}`;
+};
 
 const escapeHtml = (value) => String(value ?? '')
   .replaceAll('&', '&amp;')
@@ -13,233 +34,350 @@ const escapeHtml = (value) => String(value ?? '')
   .replaceAll('"', '&quot;')
   .replaceAll("'", '&#039;');
 
-const money = (value) => `NPR ${Number(value || 0).toFixed(2)}`;
-
-const getRestaurantSettings = () => {
-  try {
-    return JSON.parse(localStorage.getItem('koppee-settings')) || {};
-  } catch {
-    return {};
-  }
-};
-
-const buildReceiptHtml = (bill) => {
-  const settings = getRestaurantSettings();
-  const details = settings.details || {};
-  const items = bill.items || [];
-  const status = bill.refunded ? 'REFUND' : bill.paid ? 'PAID' : 'DUE';
-  const itemRows = items.map((item) => `
-    <tr>
-      <td>${escapeHtml(item.qty)} × ${escapeHtml(item.name)}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ''}</td>
-      <td>${money(item.price * item.qty)}</td>
-    </tr>
-  `).join('');
-
-  return `<!doctype html>
-    <html>
-      <head>
-        <meta charset="utf-8">
-        <title>${escapeHtml(bill.id)} - Restaurant Bill</title>
-        <style>
-          @page { size: 80mm auto; margin: 0; }
-          * { box-sizing: border-box; }
-          body { margin: 0; background: #fff; color: #111; font-family: "Courier New", monospace; }
-          .receipt { width: 80mm; padding: 7mm 5mm; margin: 0 auto; font-size: 12px; line-height: 1.45; }
-          .center { text-align: center; }
-          .brand { font-size: 22px; font-weight: 700; letter-spacing: 1px; }
-          .muted { color: #555; }
-          .line { border-top: 1px dashed #333; margin: 9px 0; }
-          table { width: 100%; border-collapse: collapse; }
-          th { text-align: left; border-bottom: 1px dashed #333; padding-bottom: 5px; }
-          th:last-child, td:last-child { text-align: right; }
-          td { padding: 5px 0; vertical-align: top; }
-          small { display: block; color: #666; font-size: 10px; }
-          .totals td { padding: 3px 0; }
-          .grand { font-size: 16px; font-weight: 700; border-top: 1px dashed #333; }
-          .status { display: inline-block; border: 1px solid #111; padding: 2px 7px; font-weight: 700; }
-          .footer { margin-top: 12px; text-align: center; font-size: 10px; }
-          @media print { .receipt { width: 80mm; } }
-        </style>
-      </head>
-      <body>
-        <div class="receipt">
-          <div class="center">
-            <div class="brand">${escapeHtml(details.name || 'KOPPEE RESTAURANT')}</div>
-            <div>${escapeHtml(details.address || 'New Delhi')}</div>
-            <div>${escapeHtml(details.phone || '+91 98765 43210')}</div>
-            ${details.gst ? `<div>GST / Tax: ${escapeHtml(details.gst)}%</div>` : ''}
-          </div>
-          <div class="line"></div>
-          <div><b>Bill:</b> ${escapeHtml(bill.id)}</div>
-          <div><b>Table:</b> ${escapeHtml(bill.tableNumber || `T-${String(bill.tableId).padStart(2, '0')}`)}</div>
-          <div><b>Date:</b> ${escapeHtml(new Date(bill.at).toLocaleString('en-NP'))}</div>
-          ${bill.customer ? `<div><b>Customer:</b> ${escapeHtml(bill.customer)}</div>` : ''}
-          ${bill.dueDate ? `<div><b>Due date:</b> ${escapeHtml(bill.dueDate)}</div>` : ''}
-          <div class="line"></div>
-          <table>
-            <thead><tr><th>ITEM</th><th>AMOUNT</th></tr></thead>
-            <tbody>${itemRows}</tbody>
-          </table>
-          <div class="line"></div>
-          <table class="totals">
-            <tr><td>Subtotal</td><td>${money(bill.sub)}</td></tr>
-            ${bill.discount ? `<tr><td>Discount</td><td>- ${money(bill.discount)}</td></tr>` : ''}
-            <tr><td>GST (5%)</td><td>${money(bill.tax)}</td></tr>
-            <tr class="grand"><td>TOTAL</td><td>${money(bill.total)}</td></tr>
-          </table>
-          <div class="line"></div>
-          <div><b>Payment:</b> ${escapeHtml(bill.mode)}</div>
-          <div><b>Status:</b> <span class="status">${status}</span></div>
-          ${bill.settledMode ? `<div><b>Settled via:</b> ${escapeHtml(bill.settledMode)}</div>` : ''}
-          <div class="footer">Thank you! Please visit again.<br>Powered by Koppee POS</div>
-        </div>
-      </body>
-    </html>`;
-};
-
-const BillingModule = () => {
-  const { open, orders, bills, tables, todayBills, generateBill, refundBill } = usePos();
-  const [tab, setTab] = useState('new');
-  const [sel, setSel] = useState('');
-  const [mode, setMode] = useState('Cash');
-  const [discount, setDiscount] = useState(0);
-  const [customer, setCustomer] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const [query, setQuery] = useState('');
-  const [counted, setCounted] = useState('');
+const BillingModule = ({ user }) => {
+  const [orders, setOrders] = useState([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [tab, setTab] = useState('payments');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState('Cash');
+  const [reference, setReference] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [history, setHistory] = useState(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const paymentAttempt = useRef(null);
+  const refundAttempt = useRef(null);
+  const isOwner = user?.role === 'owner';
 
-  const order = open.find((o) => o.id === sel);
-  const sub = order ? order.items.reduce((a, i) => a + i.price * i.qty, 0) : 0;
-  const after = Math.max(sub - Number(discount || 0), 0);
-  const total = after * (1 + GST);
-  const sum = (m) => todayBills.filter((b) => b.mode === m).reduce((a, b) => a + b.total, 0);
-  const cash = sum('Cash') + todayBills.filter((b) => b.settledMode === 'Cash').reduce((a, b) => a + b.total, 0);
-  const digital = sum('UPI') + sum('Card');
-  const due = sum('Credit');
-
-  const submit = () => {
-    if (!sel) {
-      setError('Please select an order.');
-      return;
-    }
-    if (mode === 'Credit' && (!customer.trim() || !dueDate)) {
-      setError('Customer name and due date are required for credit.');
-      return;
-    }
-    const bill = generateBill(sel, { mode, discount: Number(discount || 0), customer, dueDate });
-    if (!bill) {
-      setError('Bill could not be generated. Please select a valid order.');
-      return;
-    }
+  const loadOrders = useCallback(async (requestedPage = 1, silent = false) => {
+    if (!silent) setLoading(true);
     setError('');
-    setNotice(`Bill ${bill.id} generated successfully.`);
-    setSel(''); setDiscount(0); setCustomer(''); setDueDate(''); setMode('Cash');
-    setTab('today');
-    printBill(bill);
+    try {
+      const result = await listOrders({ page: requestedPage, limit: 50 });
+      if (!Array.isArray(result.orders)) throw new Error('The orders response did not include an order list.');
+      setOrders(result.orders);
+      setPage(result.page || requestedPage);
+      setTotal(result.total || 0);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { loadOrders(page, true); }, [loadOrders, page]);
+
+  const selectedOrder = orders.find((order) => order._id === selectedId) || null;
+  const visibleOrders = useMemo(() => orders.filter((order) => {
+    const text = `${order.orderNumber} ${order.customerName || ''} ${order.tableNumber || ''}`.toLowerCase();
+    const matchesSearch = text.includes(search.trim().toLowerCase());
+    if (!matchesSearch) return false;
+    if (tab === 'payments') return balanceOf(order) > 0 && order.status !== 'Cancelled';
+    if (tab === 'refunds') return isOwner && refundableOf(order) > 0;
+    return true;
+  }), [orders, search, tab, isOwner]);
+
+  const selectOrder = (order) => {
+    setSelectedId(order._id);
+    setAmount(String(tab === 'refunds' ? refundableOf(order) : balanceOf(order)));
+    setMethod('Cash');
+    setReference('');
+    setRefundReason('');
+    setHistory(null);
+    setError('');
+    setNotice('');
+    paymentAttempt.current = null;
+    refundAttempt.current = null;
   };
-  const printBill = (b) => {
-    const w = window.open('', '_blank', 'width=420,height=620');
-    if (!w) {
-      setError('Pop-up blocked. Allow pop-ups and use Reprint.');
+
+  const loadHistory = async (order) => {
+    setHistoryLoading(true);
+    setError('');
+    try {
+      setHistory(await getOrderHistory(order._id));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const rememberAttempt = (ref, signature, kind) => {
+    if (!ref.current || ref.current.signature !== signature) {
+      ref.current = { signature, key: makeIdempotencyKey(kind) };
+    }
+    return ref.current.key;
+  };
+
+  const submitPayment = async (event) => {
+    event.preventDefault();
+    if (!selectedOrder) return;
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > balanceOf(selectedOrder)) {
+      setError(`Enter an amount greater than zero and no more than the remaining balance (${MONEY(balanceOf(selectedOrder))}).`);
       return;
     }
-    w.document.open();
-    const printableBill = {
-      ...b,
-      tableNumber: b.tableNumber || getTableNumber(tables, b.tableId),
-      items: b.items || orders.find((order) => order.id === b.orderId)?.items || [],
-    };
-    w.document.write(buildReceiptHtml(printableBill));
-    w.document.close();
-    w.focus();
-    w.print();
+
+    const payload = { amount: numericAmount, method, ...(reference.trim() ? { reference: reference.trim() } : {}) };
+    const signature = JSON.stringify([selectedOrder._id, payload]);
+    const idempotencyKey = rememberAttempt(paymentAttempt, signature, 'payment');
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await recordPayment(selectedOrder._id, payload, idempotencyKey);
+      paymentAttempt.current = null;
+      setAmount(String(balanceOf(result.order)));
+      setReference('');
+      setNotice(`${result.transaction.kind} recorded: ${MONEY(result.transaction.amount)}. ${result.order.paymentStatus} balance.`);
+      await Promise.all([loadOrders(page), loadHistory(selectedOrder)]);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
-  const refund = async (bill) => {
-    if (bill.refunded) return;
-    const confirmed = await confirmAction(`Refund bill ${bill.id}?`, {
-      title: 'Refund bill?',
-      confirmLabel: 'Refund',
+
+  const submitRefund = async (event) => {
+    event.preventDefault();
+    if (!selectedOrder || !isOwner) return;
+    const numericAmount = Number(amount);
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > refundableOf(selectedOrder)) {
+      setError(`Enter an amount greater than zero and no more than refundable amount (${MONEY(refundableOf(selectedOrder))}).`);
+      return;
+    }
+    if (!refundReason.trim()) {
+      setError('A refund reason is required.');
+      return;
+    }
+    const confirmed = await confirmAction(`Refund ${MONEY(numericAmount)} for ${selectedOrder.orderNumber}?`, {
+      title: 'Confirm refund?',
+      confirmLabel: 'Record refund',
     });
-    if (confirmed) refundBill(bill.id);
+    if (!confirmed) return;
+
+    const payload = {
+      amount: numericAmount,
+      method,
+      reason: refundReason.trim(),
+      ...(reference.trim() ? { reference: reference.trim() } : {}),
+    };
+    const signature = JSON.stringify([selectedOrder._id, payload]);
+    const idempotencyKey = rememberAttempt(refundAttempt, signature, 'refund');
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await recordRefund(selectedOrder._id, payload, idempotencyKey);
+      refundAttempt.current = null;
+      setAmount(String(refundableOf(result.order)));
+      setReference('');
+      setRefundReason('');
+      setNotice(`Refund recorded: ${MONEY(result.transaction.amount)}. ${result.order.paymentStatus} payment status.`);
+      await Promise.all([loadOrders(page), loadHistory(selectedOrder)]);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
-  const searched = bills.filter((b) => `${b.id} ${b.tableNumber || getTableNumber(tables, b.tableId)} ${b.customer}`.toLowerCase().includes(query.toLowerCase()));
+
+  const printReceipt = (order) => {
+    const popup = window.open('', '_blank', 'width=420,height=620');
+    if (!popup) {
+      setError('Allow pop-ups to print the receipt.');
+      return;
+    }
+    const rows = order.items.map((item) => `
+      <tr>
+        <td>${escapeHtml(item.quantity)} × ${escapeHtml(item.name)}${item.note ? `<small>${escapeHtml(item.note)}</small>` : ''}</td>
+        <td>${MONEY(item.lineSubtotal)}</td>
+      </tr>
+    `).join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(order.orderNumber)}</title>
+      <style>@page{size:80mm auto;margin:0}body{font:12px monospace;margin:0;color:#111}.receipt{width:80mm;padding:6mm;box-sizing:border-box}table{width:100%;border-collapse:collapse}td{padding:5px 0;vertical-align:top}td:last-child{text-align:right}small{display:block;color:#666}.rule{border-top:1px dashed #333;margin:9px 0}.total{font-weight:bold;font-size:15px}</style>
+      </head><body><main class="receipt"><h2>Restaurant receipt</h2><p>${escapeHtml(order.orderNumber)} · ${escapeHtml(order.orderType === 'takeaway' ? 'Takeaway' : `Table ${order.tableNumber || ''}`)}</p><p>${escapeHtml(new Date(order.createdAt).toLocaleString())}</p><div class="rule"></div><table>${rows}</table><div class="rule"></div><table>
+      <tr><td>Subtotal</td><td>${MONEY(order.subtotal)}</td></tr>
+      <tr><td>Discount</td><td>−${MONEY(order.discountAmount)}</td></tr>
+      <tr><td>Tax (${Number(order.taxRate).toFixed(2)}%)</td><td>${MONEY(order.taxAmount)}</td></tr>
+      <tr class="total"><td>Total</td><td>${MONEY(order.grandTotal)}</td></tr>
+      <tr><td>Paid</td><td>${MONEY(order.amountPaid)}</td></tr>
+      <tr><td>Refunded</td><td>${MONEY(order.amountRefunded)}</td></tr>
+      <tr><td>Balance</td><td>${MONEY(balanceOf(order))}</td></tr></table></main></body></html>`;
+    popup.document.open();
+    popup.document.write(html);
+    popup.document.close();
+    popup.focus();
+    popup.print();
+  };
 
   return (
     <section>
-      <SectionHeading title="Billing & payments" description="Generate bills, take payment, reprint and close the shift." />
-      {notice && <DemoNotice message={notice} />}
-      <div className="mb-5 flex gap-2">
-        {[['new', 'New bill'], ['today', "Today's bills"], ['shift', 'Shift closing']].map(([k, l]) => (
-          <button key={k} type="button" onClick={() => setTab(k)} className={`rounded-full px-4 py-1.5 text-xs font-semibold ${tab === k ? 'bg-[#17110d] text-white' : 'bg-white text-stone-600'}`}>{l}</button>
-        ))}
+      <SectionHeading title="Billing & payments" description="Record backend payments and refunds; totals are never recalculated in the browser." />
+      <div className="mb-5 inline-flex rounded-full border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-800">
+        Live backend billing · legacy koppee-pos bills remain separate
+      </div>
+      {notice && <p role="status" className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
+      {error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-2">
+          {[['payments', 'Collect payment'], ...(isOwner ? [['refunds', 'Refunds']] : []), ['history', 'Transactions']].map(([key, label]) => (
+            <button key={key} type="button" onClick={() => { setTab(key); setSelectedId(''); setHistory(null); }} className={`rounded-full px-4 py-2 text-xs font-semibold ${tab === key ? 'bg-stone-900 text-white' : 'bg-white text-stone-600'}`}>{label}</button>
+          ))}
+        </div>
+        <button type="button" onClick={() => loadOrders(page)} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50">
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
+        </button>
       </div>
 
-      {tab === 'new' && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-stone-200 bg-white p-5">
-            <h3 className="mb-3 font-semibold">Select order</h3>
-            {open.length === 0 && <p className="text-sm text-stone-500">No open orders.</p>}
-            {open.map((o) => (
-              <button key={o.id} type="button" onClick={() => setSel(o.id)} className={`mb-2 flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm ${sel === o.id ? 'border-orange-500 bg-orange-50' : ''}`}>
-                <span>{o.id} · Table {o.tableNumber || getTableNumber(tables, o.tableId)} {o.billRequested && <b className="ml-2 text-blue-700">Bill requested</b>}</span>
-                <StatusBadge status={o.status} />
+      <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order number, customer or table" className="mb-4 w-full rounded-xl border bg-white px-4 py-2.5 text-sm" />
+
+      {loading ? (
+        <p role="status" className="rounded-xl border bg-white p-8 text-center text-sm text-stone-500">Loading orders...</p>
+      ) : (
+        <div className="grid gap-5 xl:grid-cols-[minmax(18rem,0.8fr)_minmax(0,1.2fr)]">
+          <div className="space-y-2">
+            {visibleOrders.length === 0 ? (
+              <p className="rounded-xl border border-dashed bg-white p-6 text-center text-sm text-stone-500">
+                {tab === 'payments' ? 'No orders have an outstanding balance.' : tab === 'refunds' ? 'No refundable payments found.' : 'No orders found.'}
+              </p>
+            ) : visibleOrders.map((order) => (
+              <button key={order._id} type="button" onClick={() => selectOrder(order)} className={`w-full rounded-xl border bg-white p-4 text-left ${selectedId === order._id ? 'border-orange-500 ring-2 ring-orange-100' : 'border-stone-200'}`}>
+                <span className="flex items-start justify-between gap-3">
+                  <span>
+                    <b className="block text-sm">{order.orderNumber} · {order.orderType === 'takeaway' ? 'Takeaway' : `Table ${order.tableNumber || '—'}`}</b>
+                    <span className="mt-1 block text-xs text-stone-500">{order.customerName || 'Guest'} · {new Date(order.createdAt).toLocaleString()}</span>
+                  </span>
+                  <StatusBadge status={order.paymentStatus} />
+                </span>
+                <span className="mt-3 flex justify-between text-xs">
+                  <span>Total {MONEY(order.grandTotal)}</span>
+                  <b>{tab === 'refunds' ? `Refundable ${MONEY(refundableOf(order))}` : `Balance ${MONEY(balanceOf(order))}`}</b>
+                </span>
               </button>
             ))}
-          </div>
-          {order && (
-            <div className="rounded-2xl border border-stone-200 bg-white p-5 text-sm">
-              {order.items.map((i) => <p key={i.name} className="flex justify-between"><span>{i.qty} × {i.name}</span><span>{currency(i.qty * i.price)}</span></p>)}
-              <hr className="my-3" />
-              <p className="flex justify-between"><span>Subtotal</span><span>{currency(sub)}</span></p>
-              <label className="mt-2 flex items-center justify-between">Discount (NPR)
-                <input type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} className="w-24 rounded-lg border px-2 py-1 text-right" />
-              </label>
-              <p className="mt-2 flex justify-between"><span>GST 5%</span><span>{currency(after * GST)}</span></p>
-              <p className="mt-2 flex justify-between text-lg font-bold"><span>Total</span><span>{currency(total)}</span></p>
-              <div className="mt-4 grid grid-cols-4 gap-2">
-                {MODES.map((m) => <button key={m} type="button" onClick={() => setMode(m)} className={`rounded-lg border py-2 text-xs font-semibold ${mode === m ? 'border-orange-500 bg-orange-50 text-orange-700' : ''}`}>{m === 'Credit' ? 'Credit (Udhaar)' : m}</button>)}
+            {total > 50 && (
+              <div className="flex items-center justify-between py-2">
+                <button type="button" disabled={page <= 1 || loading} onClick={() => { setLoading(true); setSelectedId(''); setPage((current) => current - 1); }} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Previous</button>
+                <span className="text-xs text-stone-500">Page {page} · {total} orders</span>
+                <button type="button" disabled={page * 50 >= total || loading} onClick={() => { setLoading(true); setSelectedId(''); setPage((current) => current + 1); }} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Next</button>
               </div>
-              {mode === 'Credit' && (
-                <div className="mt-3 space-y-2">
-                  <label className="block text-xs font-semibold text-stone-500">Customer name<RequiredMark />
-                    <input required value={customer} onChange={(e) => setCustomer(e.target.value)} placeholder="Customer name" className="mt-1 w-full rounded-lg border px-3 py-2" />
+            )}
+          </div>
+
+          {selectedOrder ? (
+            <div className="rounded-2xl border border-stone-200 bg-white p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-semibold">{selectedOrder.orderNumber}</h3>
+                  <p className="mt-1 text-xs text-stone-500">{selectedOrder.customerName || 'Guest'} · {selectedOrder.orderType === 'takeaway' ? 'Takeaway' : `Table ${selectedOrder.tableNumber || '—'}`}</p>
+                </div>
+                <button type="button" onClick={() => printReceipt(selectedOrder)} className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-xs font-semibold"><Printer size={14} /> Print</button>
+              </div>
+
+              <div className="mt-4 space-y-2 border-y py-4 text-sm">
+                {selectedOrder.items.map((item) => (
+                  <div key={item._id || item.menuItemId} className="flex justify-between gap-3">
+                    <span>{item.quantity} × {item.name}</span>
+                    <span>{MONEY(item.lineSubtotal)}</span>
+                  </div>
+                ))}
+              </div>
+              <dl className="grid grid-cols-2 gap-2 py-4 text-xs">
+                <dt>Subtotal</dt><dd className="text-right">{MONEY(selectedOrder.subtotal)}</dd>
+                <dt>Discount</dt><dd className="text-right">−{MONEY(selectedOrder.discountAmount)}</dd>
+                <dt>Tax ({Number(selectedOrder.taxRate).toFixed(2)}%)</dt><dd className="text-right">{MONEY(selectedOrder.taxAmount)}</dd>
+                <dt className="font-bold">Grand total</dt><dd className="text-right font-bold">{MONEY(selectedOrder.grandTotal)}</dd>
+                <dt>Paid</dt><dd className="text-right">{MONEY(selectedOrder.amountPaid)}</dd>
+                <dt>Refunded</dt><dd className="text-right">{MONEY(selectedOrder.amountRefunded)}</dd>
+                <dt className="font-semibold">Remaining balance</dt><dd className="text-right font-semibold">{MONEY(balanceOf(selectedOrder))}</dd>
+              </dl>
+
+              {tab === 'payments' && balanceOf(selectedOrder) > 0 && selectedOrder.status !== 'Cancelled' && (
+                <form onSubmit={submitPayment} className="space-y-3 border-t pt-4">
+                  <h4 className="flex items-center gap-2 text-sm font-semibold"><CreditCard size={16} /> Add payment</h4>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="text-xs font-semibold text-stone-600">Amount<RequiredMark />
+                      <input type="number" min="0.01" max={balanceOf(selectedOrder)} step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2.5 text-sm font-normal" />
+                    </label>
+                    <label className="text-xs font-semibold text-stone-600">Method<RequiredMark />
+                      <select value={method} onChange={(event) => setMethod(event.target.value)} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2.5 text-sm font-normal">
+                        {METHODS.map((paymentMethod) => <option key={paymentMethod}>{paymentMethod}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <label className="block text-xs font-semibold text-stone-600">Reference (optional)
+                    <input maxLength={200} value={reference} onChange={(event) => setReference(event.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2.5 text-sm font-normal" />
                   </label>
-                  <label className="block text-xs font-semibold text-stone-500">Due date<RequiredMark />
-                    <input required type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2" />
+                  <button type="submit" disabled={submitting} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+                    {submitting ? <RefreshCw size={15} className="animate-spin" /> : <CreditCard size={15} />}
+                    {submitting ? 'Recording...' : 'Record payment'}
+                  </button>
+                </form>
+              )}
+
+              {tab === 'refunds' && isOwner && refundableOf(selectedOrder) > 0 && (
+                <form onSubmit={submitRefund} className="space-y-3 border-t pt-4">
+                  <h4 className="flex items-center gap-2 text-sm font-semibold"><RotateCcw size={16} /> Record refund</h4>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="text-xs font-semibold text-stone-600">Amount<RequiredMark />
+                      <input type="number" min="0.01" max={refundableOf(selectedOrder)} step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2.5 text-sm font-normal" />
+                    </label>
+                    <label className="text-xs font-semibold text-stone-600">Method<RequiredMark />
+                      <select value={method} onChange={(event) => setMethod(event.target.value)} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2.5 text-sm font-normal">
+                        {METHODS.map((paymentMethod) => <option key={paymentMethod}>{paymentMethod}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <label className="block text-xs font-semibold text-stone-600">Reason<RequiredMark />
+                    <textarea required maxLength={500} value={refundReason} onChange={(event) => setRefundReason(event.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2.5 text-sm font-normal" rows={2} />
                   </label>
+                  <label className="block text-xs font-semibold text-stone-600">Reference (optional)
+                    <input maxLength={200} value={reference} onChange={(event) => setReference(event.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2.5 text-sm font-normal" />
+                  </label>
+                  <button type="submit" disabled={submitting} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700 disabled:opacity-50">
+                    {submitting ? <RefreshCw size={15} className="animate-spin" /> : <RotateCcw size={15} />}
+                    {submitting ? 'Recording...' : 'Record refund'}
+                  </button>
+                </form>
+              )}
+
+              {(tab === 'history' || history) && (
+                <div className="mt-4 border-t pt-4">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-semibold">Payment/refund history</h4>
+                    <button type="button" disabled={historyLoading} onClick={() => loadHistory(selectedOrder)} className="text-xs font-semibold text-orange-700">{historyLoading ? 'Loading...' : 'Load history'}</button>
+                  </div>
+                  {!history ? (
+                    <p className="mt-2 text-xs text-stone-500">Load transaction history for this order.</p>
+                  ) : history.transactions?.length ? (
+                    <div className="mt-2 space-y-2">
+                      {history.transactions.map((transaction) => (
+                        <div key={transaction._id} className="rounded-lg bg-stone-50 p-3 text-xs">
+                          <div className="flex justify-between gap-2"><b>{transaction.kind} · {transaction.method}</b><b>{MONEY(transaction.amount)}</b></div>
+                          <p className="mt-1 text-stone-500">{new Date(transaction.createdAt).toLocaleString()}</p>
+                          {transaction.reason && <p className="mt-1 text-stone-600">{transaction.reason}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="mt-2 text-xs text-stone-500">No transactions recorded for this order.</p>}
                 </div>
               )}
-              <FieldError message={error} />
-              <button type="button" onClick={submit} className="mt-4 w-full rounded-xl bg-orange-600 py-3 font-semibold text-white">Generate bill & take payment</button>
             </div>
+          ) : (
+            <p className="rounded-2xl border border-dashed bg-white p-8 text-center text-sm text-stone-500">Select an order to view its backend totals and payment actions.</p>
           )}
-        </div>
-      )}
-
-      {tab === 'today' && (
-        <>
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by bill, table or customer" className="mb-4 w-full rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm" />
-          <SimpleTable columns={['Bill', 'Table', 'Amount', 'Mode', 'Status', 'Actions']}
-            rows={searched.map((b) => ({ id: b.id, cells: [<b key="i">{b.id}</b>, `Table ${b.tableNumber || getTableNumber(tables, b.tableId)}`, currency(b.total), b.mode, <StatusBadge key="s" status={b.refunded ? 'Refunded' : b.paid ? 'Paid' : 'Due'} />,
-              <span key="actions" className="flex gap-3">
-                <button type="button" onClick={() => printBill(b)} className="inline-flex items-center gap-1 text-xs font-semibold text-orange-700"><Printer size={14} /> Reprint</button>
-                {b.paid && !b.refunded && <button type="button" onClick={() => refund(b)} className="text-xs font-semibold text-red-600">Refund</button>}
-              </span>] }))} />
-        </>
-      )}
-
-      {tab === 'shift' && (
-        <div className="max-w-md space-y-3">
-          <SummaryTile label="Cash collected" value={currency(cash)} tone="green" />
-          <SummaryTile label="UPI / Card collected" value={currency(digital)} tone="blue" />
-          <SummaryTile label="Total due (udhaar)" value={currency(due)} tone="amber" />
-          <input type="number" value={counted} onChange={(e) => setCounted(e.target.value)} placeholder="Cash counted in drawer (NPR)" className="w-full rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm" />
-          {counted !== '' && <p className={`text-sm font-semibold ${Math.round(Number(counted) - cash) === 0 ? 'text-green-700' : 'text-red-600'}`}>Difference: {currency(Number(counted) - cash)} {Math.round(Number(counted) - cash) === 0 ? '(matched)' : '(mismatch)'}</p>}
         </div>
       )}
     </section>
   );
 };
+
 export default BillingModule;

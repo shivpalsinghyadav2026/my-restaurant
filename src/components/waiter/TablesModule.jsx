@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { SectionHeading, SummaryTile, FieldError, RequiredMark } from '../shared/AdminModulePrimitives';
 import { usePos } from '../../store/PosStore';
 import { confirmAction } from '../../services/confirmation';
 import { errorMessage } from '../../services/api';
+import { listOrders } from '../../services/orderApi';
 
 const tone = {
   free: 'border-green-300 bg-green-50 text-green-800',
@@ -36,7 +37,6 @@ const createTableNumber = (tables) => {
 const TablesModule = ({ user }) => {
   const {
     tables,
-    open,
     tablesLoading,
     tablesError,
     loadTables,
@@ -46,6 +46,10 @@ const TablesModule = ({ user }) => {
     updateTable,
     deleteTable,
   } = usePos();
+  const [activeOrders, setActiveOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersError, setOrdersError] = useState('');
+  const [ordersNotice, setOrdersNotice] = useState('');
   const [showAddForm, setShowAddForm] = useState(false);
   const [form, setForm] = useState(emptyTable);
   const [error, setError] = useState('');
@@ -53,6 +57,22 @@ const TablesModule = ({ user }) => {
   const [saving, setSaving] = useState(false);
   const count = (status) => tables.filter((table) => table.status === status).length;
   const owner = user?.role === 'owner';
+  const loadActiveOrders = useCallback(async (showLoading = false) => {
+    if (showLoading) setOrdersLoading(true);
+    try {
+      const result = await listOrders({ limit: 100 });
+      setActiveOrders(result.orders.filter((order) => !['Completed', 'Cancelled'].includes(order.status)));
+      setOrdersError('');
+      setOrdersNotice(result.total > 100 ? 'Open-order counts include the latest 100 backend orders only.' : '');
+    } catch (err) {
+      setOrdersError(errorMessage(err));
+      setOrdersNotice('');
+    } finally {
+      setOrdersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { loadActiveOrders(); }, [loadActiveOrders]);
 
   const openAddForm = () => {
     setForm({ ...emptyTable, tableNumber: createTableNumber(tables) });
@@ -281,21 +301,23 @@ const TablesModule = ({ user }) => {
       {error && !showAddForm && (
         <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
       )}
-      {tablesError && (
+      {(tablesError || ordersError) && (
         <div role="alert" className="mb-4 flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between">
-          <span>Could not load tables: {tablesError}</span>
-          <button type="button" onClick={loadTables} className="self-start rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold sm:self-auto">
-            Retry
-          </button>
+          <span>{tablesError ? `Could not load tables: ${tablesError}` : ordersError}</span>
+          <span className="flex gap-2 self-start sm:self-auto">
+            {tablesError && <button type="button" onClick={loadTables} className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold">Retry tables</button>}
+            <button type="button" onClick={() => loadActiveOrders(true)} className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold">Refresh orders</button>
+          </span>
         </div>
       )}
+      {ordersNotice && <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{ordersNotice}</p>}
 
-      {tablesLoading ? (
+      {tablesLoading || ordersLoading ? (
         <p role="status" className="rounded-xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">Loading restaurant tables...</p>
       ) : !tablesError && (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {tables.map((table) => {
-          const orders = open.filter((order) => order.tableId === table.id);
+          const tableOrders = activeOrders.filter((order) => String(order.tableId) === String(table.id));
           const tableName = table.tableNumber || `T-${String(table.id).padStart(2, '0')}`;
           const details = [
             table.tableName,
@@ -329,7 +351,7 @@ const TablesModule = ({ user }) => {
                     <option value="cleaning">Cleaning</option>
                   </select>
                 </label>
-                {orders.length > 0 && <p className="mt-2 text-xs">{orders.length} open order(s)</p>}
+                {tableOrders.length > 0 && <p className="mt-2 text-xs">{tableOrders.length} open order(s)</p>}
                 <div className="mt-3 flex gap-3">
                   <button
                     type="button"
@@ -355,19 +377,17 @@ const TablesModule = ({ user }) => {
           }
 
           return (
-            <button
+            <article
               key={table.id}
-              type="button"
-              disabled={table.status === 'busy'}
-              onClick={() => changeStatus(table, table.status === 'free' ? 'reserved' : 'free')}
-              className={`rounded-2xl border-2 p-5 text-left ${tone[table.status]} disabled:cursor-default`}
+              className={`rounded-2xl border-2 p-5 text-left ${tone[table.status]}`}
             >
-              <span className="text-lg font-bold">{tableName}</span>
-              {table.tableName && <span className="mt-1 block text-sm font-medium">{table.tableName}</span>}
-              <span className="mt-2 block text-xs leading-5">{details.slice(table.tableName ? 1 : 0).join(' · ')}</span>
-              <span className="mt-2 block text-xs font-semibold uppercase">{table.status}</span>
-              {orders.length > 0 && <span className="mt-2 block text-xs">{orders.length} open order(s)</span>}
-            </button>
+              <h3 className="text-lg font-bold">{tableName}</h3>
+              {table.tableName && <p className="mt-1 text-sm font-medium">{table.tableName}</p>}
+              <p className="mt-2 text-xs leading-5">{details.slice(table.tableName ? 1 : 0).join(' · ')}</p>
+              <p className="mt-2 text-xs font-semibold uppercase">{table.status}</p>
+              {tableOrders.length > 0 && <p className="mt-2 text-xs">{tableOrders.length} open order(s)</p>}
+              <p className="mt-2 text-xs text-stone-600">View only · table updates are Owner-only.</p>
+            </article>
           );
         })}
       </div>

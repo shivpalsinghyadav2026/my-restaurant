@@ -35,7 +35,7 @@ const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar, re
     <div className="flex shrink-0 items-center gap-2 sm:gap-3">
       <div className="hidden items-center gap-2 rounded-full bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700 sm:flex">
         <span className="h-2 w-2 rounded-full bg-green-500" />
-        Demo data
+        Demo modules
       </div>
       <div className="relative hidden sm:block">
         <button
@@ -89,7 +89,7 @@ const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar, re
         </button>
         {showNotifications && (
           <div className="absolute right-0 top-12 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-stone-200 bg-white p-3 shadow-xl">
-            <p className="px-2 pb-2 text-sm font-semibold text-stone-900">Notifications</p>
+            <p className="px-2 pb-2 text-sm font-semibold text-stone-900">Demo workspace notices</p>
             <div className="max-h-72 overflow-y-auto">
               {notifications.map((notification) => (
                 <p key={notification} className="border-t border-stone-100 px-2 py-3 text-xs leading-5 text-stone-600">{notification}</p>

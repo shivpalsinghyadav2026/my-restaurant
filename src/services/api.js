@@ -67,9 +67,10 @@ export const errorMessage = (err) => {
   if (err.response?.data?.message) return err.response.data.message;
   if (err.response?.status === 401) return "Your session has expired. Please log in again.";
   if (err.response?.status === 403) return "You do not have permission to perform this action.";
-  if (err.code === "ECONNABORTED" || !err.response) {
+  if (err.code === "ECONNABORTED" || (err.isAxiosError && !err.response)) {
     return "Server not reachable. It may be waking up, try again in a minute.";
   }
+  if (err.message) return err.message;
   return "Something went wrong";
 };
 

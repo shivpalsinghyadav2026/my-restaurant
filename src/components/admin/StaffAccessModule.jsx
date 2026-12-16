@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Briefcase,
   CalendarDays,
@@ -13,9 +13,10 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react';
-import { FieldError, RequiredMark, SectionHeading, SummaryTile } from '../shared/AdminModulePrimitives';
+import { DemoNotice, FieldError, RequiredMark, SectionHeading, SummaryTile } from '../shared/AdminModulePrimitives';
 import { confirmAction } from '../../services/confirmation';
 import { currency } from '../../store/PosStore';
+import api, { errorMessage } from '../../services/api';
 
 const managerAccess = [
   { id: 'orders', label: 'Orders & KOT', detail: 'View and manage order flow' },
@@ -119,9 +120,47 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
   const [roleFilter, setRoleFilter] = useState('All');
   const [expandedId, setExpandedId] = useState(null);
   const [error, setError] = useState('');
+  const [managers, setManagers] = useState([]);
+  const [managerLoading, setManagerLoading] = useState(isOwner);
+  const [savingManagerId, setSavingManagerId] = useState('');
 
   const updatePermission = (permissionId, enabled) => {
     onManagerPermissionsChange((current) => ({ ...current, [permissionId]: enabled }));
+  };
+
+  useEffect(() => {
+    if (!isOwner) return undefined;
+    let active = true;
+    api.get('/orders/discount-permissions')
+      .then(({ data }) => {
+        if (!data.success || !Array.isArray(data.managers)) {
+          throw new Error(data.message || 'Manager permissions response was invalid.');
+        }
+        if (active) setManagers(data.managers);
+      })
+      .catch((err) => { if (active) setError(errorMessage(err)); })
+      .finally(() => { if (active) setManagerLoading(false); });
+    return () => { active = false; };
+  }, [isOwner]);
+
+  const setDiscountPermission = async (manager, enabled) => {
+    setSavingManagerId(manager.id);
+    setError('');
+    try {
+      const { data } = await api.patch(`/orders/discount-permissions/${manager.id}`, {
+        canApplyDiscount: enabled,
+      });
+      if (!data.success || !data.manager) {
+        throw new Error(data.message || 'Manager discount permission could not be updated.');
+      }
+      setManagers((current) => current.map((entry) => (
+        entry.id === manager.id ? data.manager : entry
+      )));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSavingManagerId('');
+    }
   };
 
   const save = () => {
@@ -183,29 +222,67 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
   }), [teamMembers, query, roleFilter]);
 
   const presentCount = teamMembers.filter((member) => member.attendance === 'Present').length;
-  const managers = teamMembers.filter((member) => member.role === 'Manager · Sub Admin').length;
+  const managerCount = teamMembers.filter((member) => member.role === 'Manager · Sub Admin').length;
 
   return (
     <section>
       <SectionHeading
         title="Staff & access"
-        description={isOwner ? 'Complete staff details, attendance and sub-admin permission control.' : 'Team directory · access is controlled by the Owner.'}
+        description={isOwner ? 'Control backend Manager discount access and review the separate staff demo directory.' : 'Team directory · backend role access is enforced by account permissions.'}
       />
+      <DemoNotice message="Staff directory, attendance and salary entries below are legacy demo data; the backend currently has no staff-directory CRUD API. They are separate from authenticated User accounts." />
+      {error && !showForm && (
+        <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+      )}
 
       {isOwner && (
         <>
           <div className="mb-5 grid gap-4 sm:grid-cols-3">
             <SummaryTile label="Total staff" value={teamMembers.length} tone="blue" />
-            <SummaryTile label="Sub-admins" value={managers} tone="orange" />
+            <SummaryTile label="Sub-admins" value={managerCount} tone="orange" />
             <SummaryTile label="Present today" value={`${presentCount} / ${teamMembers.length}`} tone="green" />
+          </div>
+
+          <div className="mb-6 rounded-2xl border border-orange-200 bg-white p-5">
+            <div className="flex items-start gap-3">
+              <ShieldCheck size={22} className="shrink-0 text-orange-700" />
+              <div>
+                <h3 className="font-semibold text-stone-900">Backend order-discount permission</h3>
+                <p className="mt-1 text-sm text-stone-600">Only authorized Manager accounts can apply order discounts. This permission is saved by the backend.</p>
+              </div>
+            </div>
+            {managerLoading ? (
+              <p role="status" className="mt-4 text-sm text-stone-500">Loading restaurant managers...</p>
+            ) : managers.length === 0 ? (
+              <p className="mt-4 rounded-lg bg-stone-50 p-3 text-sm text-stone-600">No Manager accounts are registered for this restaurant.</p>
+            ) : (
+              <div className="mt-4 space-y-2">
+                {managers.map((manager) => (
+                  <label key={manager.id} className="flex items-center justify-between gap-4 rounded-xl border border-stone-100 p-3">
+                    <span>
+                      <span className="block text-sm font-semibold">{manager.name || manager.username}</span>
+                      <span className="block text-xs text-stone-500">{manager.username}</span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={manager.canApplyDiscount}
+                      disabled={savingManagerId === manager.id}
+                      onChange={(event) => setDiscountPermission(manager, event.target.checked)}
+                      aria-label={`Allow ${manager.username} to apply order discounts`}
+                      className="h-5 w-5 accent-orange-600"
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="mb-6 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-indigo-50 p-5">
             <div className="flex gap-3">
               <ShieldCheck size={22} className="shrink-0 text-blue-700" />
               <div>
-                <h3 className="font-semibold text-stone-900">Sub-admin permissions</h3>
-                <p className="mt-1 text-sm text-stone-600">Choose which modules the Manager can open. Changes apply to the current demo workspace.</p>
+                <h3 className="font-semibold text-stone-900">Demo module visibility</h3>
+                <p className="mt-1 text-sm text-stone-600">These switches only change this browser's demo navigation. Backend access is controlled by account roles.</p>
               </div>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
