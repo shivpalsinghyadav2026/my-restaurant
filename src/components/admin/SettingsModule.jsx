@@ -10,22 +10,19 @@ const roleLabels = {
   kitchen: 'Kitchen',
 };
 
-const SettingsModule = ({ user, restaurantName, onChangePassword }) => {
+const SettingsModule = ({ user, restaurantName, restaurantProfile, onChangePassword }) => {
   const [showProfile, setShowProfile] = useState(false);
-  const restaurant = user?.restaurant && typeof user.restaurant === 'object'
-    ? user.restaurant
-    : {};
-  const payments = Array.isArray(user?.payments)
-    ? user.payments
-    : Array.isArray(restaurant.payments)
-      ? restaurant.payments
+  const restaurant = restaurantProfile
+    || (user?.restaurant && typeof user.restaurant === 'object' ? user.restaurant : {});
+  const payments = Array.isArray(restaurant.payments)
+    ? restaurant.payments
+    : Array.isArray(user?.payments)
+      ? user.payments
       : [];
   const latestPayment = payments[payments.length - 1] || {};
-  const plan = user?.plan ?? restaurant.plan ?? user?.subscription?.plan;
+  const plan = restaurant.plan ?? user?.plan ?? user?.subscription?.plan;
   const planName = typeof plan === 'object' ? plan?.name || plan?.planName : plan;
-  const paymentReceived = user?.paymentReceived
-    ?? user?.paid
-    ?? restaurant.paymentReceived
+  const paymentReceived = restaurant.paymentReceived
     ?? restaurant.paid;
   const paymentStatus = typeof paymentReceived === 'boolean'
     ? paymentReceived ? 'Received' : 'Pending'
@@ -41,18 +38,20 @@ const SettingsModule = ({ user, restaurantName, onChangePassword }) => {
       : String(amountPaid);
   const profileDetails = [
     ['Restaurant name', restaurantName || restaurant.restaurantName || '—'],
+    ['Owner name', restaurant.ownerName || user?.name || '—'],
+    ['Contact phone', restaurant.phone || user?.phone || user?.username || '—'],
+    ['Email', restaurant.email || user?.email || '—'],
+    ['City', restaurant.city || '—'],
     ['Plan', planName || '—'],
     ['Payment status', paymentStatus],
-    ['Paid via', latestPayment.mode || user?.mode || user?.paymentMode || restaurant.mode || '—'],
+    ['Paid via', latestPayment.mode || restaurant.mode || user?.mode || user?.paymentMode || '—'],
     ['Amount paid', formattedAmount],
-    ['Payment reference', latestPayment.reference || user?.reference || restaurant.reference || '—'],
-    ['Plan expiry', user?.expiryDate || restaurant.expiryDate
-      ? new Date(user?.expiryDate || restaurant.expiryDate).toLocaleDateString('en-IN')
+    ['Payment reference', latestPayment.reference || restaurant.reference || user?.reference || '—'],
+    ['Plan expiry', restaurant.expiryDate
+      ? new Date(restaurant.expiryDate).toLocaleDateString('en-IN')
       : '—'],
     ['Name', user?.name],
     ['Role', roleLabels[user?.role] || user?.role],
-    ['Email', user?.email],
-    ['Phone', user?.phone || user?.loginId || user?.username],
   ].map(([label, value]) => [label, value || '—']);
 
   return (
@@ -104,7 +103,9 @@ const SettingsModule = ({ user, restaurantName, onChangePassword }) => {
               </div>
             ))}
           </dl>
-          <p className="mt-4 text-xs text-stone-500">More profile details can be connected when the profile API is available.</p>
+          <p className="mt-4 text-xs text-stone-500">
+            Payment method, amount, and reference will appear when those details are included by the profile API.
+          </p>
         </div>
       )}
     </section>

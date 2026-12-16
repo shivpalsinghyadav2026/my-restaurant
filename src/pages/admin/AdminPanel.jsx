@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { Coffee, Eye, EyeOff, KeyRound, X } from 'lucide-react';
 import api, { errorMessage } from '../../services/api';
@@ -30,6 +30,10 @@ const AdminPanel = ({
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [restaurantProfile, setRestaurantProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState('');
+  const [profileRequestKey, setProfileRequestKey] = useState(0);
   const [passwordForm, setPasswordForm] = useState({
     currentPassword: '',
     newPassword: '',
@@ -40,6 +44,34 @@ const AdminPanel = ({
     newPassword: false,
     confirmPassword: false,
   });
+
+  useEffect(() => {
+    if (!user?.id) return undefined;
+
+    let active = true;
+    const loadProfile = async () => {
+      try {
+        const { data } = await api.get('/auth/profile');
+        if (!data.success || !data.user || !data.restaurant) {
+          throw new Error(data.message || 'Restaurant profile is incomplete.');
+        }
+
+        if (active) {
+          setRestaurantProfile(data.restaurant);
+          setProfileError('');
+        }
+      } catch (err) {
+        if (active) setProfileError(errorMessage(err));
+      } finally {
+        if (active) setProfileLoading(false);
+      }
+    };
+
+    loadProfile();
+    return () => {
+      active = false;
+    };
+  }, [user?.id, profileRequestKey]);
   const rolePages = {
     owner: OwnerPage,
     manager: ManagerPage,
@@ -65,12 +97,20 @@ const AdminPanel = ({
     : 'overview';
   const title = ADMIN_MODULES.find((module) => module.id === currentModule)?.label || 'Overview';
   const WorkspacePage = rolePages[user.role];
-  const restaurantName = user.restaurantName
+  const restaurantName = restaurantProfile?.restaurantName
+    || user.restaurantName
     || user.restaurant_name
     || user.restaurant?.restaurantName
     || user.restaurant?.restaurant_name
     || user.restaurant?.name
-    || 'Restaurant name unavailable';
+    || (profileLoading ? 'Loading restaurant...' : 'Restaurant name unavailable');
+
+  const retryProfile = () => {
+    setRestaurantProfile(null);
+    setProfileError('');
+    setProfileLoading(true);
+    setProfileRequestKey((key) => key + 1);
+  };
 
   const openPasswordModal = () => {
     setPasswordError('');
@@ -150,12 +190,25 @@ const AdminPanel = ({
           onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
         />
         <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+          {profileError && (
+            <div role="alert" className="mb-5 flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between">
+              <span>Could not load restaurant profile: {profileError}</span>
+              <button
+                type="button"
+                onClick={retryProfile}
+                className="self-start rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 sm:self-auto"
+              >
+                Retry
+              </button>
+            </div>
+          )}
           {user.role === 'manager' && <ManagerAccessNotice />}
           {WorkspacePage && (
             <WorkspacePage
               module={currentModule}
               user={user}
               restaurantName={restaurantName}
+              restaurantProfile={restaurantProfile}
               managerPermissions={managerPermissions}
               onManagerPermissionsChange={onManagerPermissionsChange}
               onChangePassword={openPasswordModal}

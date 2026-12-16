@@ -27,6 +27,7 @@ const OwnerPage = ({
   module,
   user,
   restaurantName,
+  restaurantProfile,
   managerPermissions,
   onManagerPermissionsChange,
   onChangePassword,
@@ -46,6 +47,7 @@ const OwnerPage = ({
       <SettingsModule
         user={user}
         restaurantName={restaurantName}
+        restaurantProfile={restaurantProfile}
         onChangePassword={onChangePassword}
       />
     );
