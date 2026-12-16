@@ -1,5 +1,6 @@
 export const ownerModuleIds = [
   'overview',
+  'menu',
   'orders',
   'tables',
   'billing',

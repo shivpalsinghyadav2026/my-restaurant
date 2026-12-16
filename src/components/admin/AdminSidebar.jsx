@@ -10,6 +10,7 @@ import {
   Receipt,
   Settings,
   TableProperties,
+  Utensils,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -24,6 +25,7 @@ const roleLabels = {
 
 const icons = {
   overview: LayoutDashboard,
+  menu: Utensils,
   orders: ClipboardList,
   tables: TableProperties,
   billing: Receipt,

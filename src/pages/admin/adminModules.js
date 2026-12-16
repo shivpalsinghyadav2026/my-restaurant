@@ -1,5 +1,6 @@
 export const ADMIN_MODULES = [
   { id: 'overview', label: 'Overview' },
+  { id: 'menu', label: 'Menu' },
   { id: 'orders', label: 'Orders & KOT' },
   { id: 'tables', label: 'Tables' },
   { id: 'billing', label: 'Billing' },

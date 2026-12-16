@@ -18,6 +18,7 @@ export const MENU = [
 const createDemoState = () => {
   const now = Date.now();
   return {
+    menu: MENU,
     tables: Array.from({ length: 12 }, (_, i) => ({
       id: i + 1,
       status: [2, 5, 8].includes(i + 1) ? 'busy' : 'free',
@@ -70,9 +71,21 @@ export function PosProvider({ children }) {
   const [s, setS] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('koppee-pos'));
-      if (saved?.orders?.length) return saved;
+      if (saved?.orders?.length) {
+        return {
+          ...saved,
+          menu: Array.isArray(saved.menu) ? saved.menu : MENU,
+        };
+      }
       const demo = createDemoState();
-      return saved ? { ...demo, bills: saved.bills || [], outOfStock: saved.outOfStock || [] } : demo;
+      return saved
+        ? {
+            ...demo,
+            bills: saved.bills || [],
+            outOfStock: saved.outOfStock || [],
+            menu: Array.isArray(saved.menu) ? saved.menu : MENU,
+          }
+        : demo;
     } catch {
       return createDemoState();
     }
@@ -112,6 +125,31 @@ export function PosProvider({ children }) {
       ...p,
       tables: p.tables.filter((table) => table.id !== id || table.status === 'busy'),
     })),
+    addMenuItem: (item) => setS((p) => {
+      const id = p.menu.reduce((max, entry) => Math.max(max, Number(entry.id) || 0), 0) + 1;
+      return { ...p, menu: [...p.menu, { ...item, id }] };
+    }),
+    updateMenuItem: (id, changes) => setS((p) => {
+      const existing = p.menu.find((item) => item.id === id);
+      if (!existing) return p;
+      return {
+        ...p,
+        menu: p.menu.map((item) => (item.id === id ? { ...item, ...changes } : item)),
+        outOfStock: existing.name === changes.name
+          ? p.outOfStock
+          : p.outOfStock.map((name) => (name === existing.name ? changes.name : name)),
+      };
+    }),
+    deleteMenuItem: (id) => setS((p) => {
+      const deleted = p.menu.find((item) => item.id === id);
+      return {
+        ...p,
+        menu: p.menu.filter((item) => item.id !== id),
+        outOfStock: deleted
+          ? p.outOfStock.filter((name) => name !== deleted.name)
+          : p.outOfStock,
+      };
+    }),
     toggleStock: (name) => setS((p) => ({ ...p, outOfStock: p.outOfStock.includes(name) ? p.outOfStock.filter((n) => n !== name) : [...p.outOfStock, name] })),
     generateBill: (orderId, { mode, discount = 0, customer = '', dueDate = '' }) => {
       const o = s.orders.find((x) => x.id === orderId);

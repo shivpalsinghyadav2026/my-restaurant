@@ -70,7 +70,6 @@ const AdminPanel = ({
     || user.restaurant?.restaurantName
     || user.restaurant?.restaurant_name
     || user.restaurant?.name
-    || (typeof user.restaurant === 'string' ? user.restaurant : '')
     || 'Restaurant name unavailable';
 
   const openPasswordModal = () => {

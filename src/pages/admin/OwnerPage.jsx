@@ -7,10 +7,12 @@ import LedgerModule from '../../components/admin/LedgerModule';
 import ReportsModule from '../../components/admin/ReportsModule';
 import SettingsModule from '../../components/admin/SettingsModule';
 import StaffAccessModule from '../../components/admin/StaffAccessModule';
+import MenuManagementModule from '../../components/admin/MenuManagementModule';
 import OrdersModule from '../../components/waiter/OrdersModule';
 import TablesModule from '../../components/waiter/TablesModule';
 
 const modulePages = {
+  menu: MenuManagementModule,
   orders: OrdersModule,
   tables: TablesModule,
   billing: BillingModule,

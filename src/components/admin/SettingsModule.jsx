@@ -12,13 +12,48 @@ const roleLabels = {
 
 const SettingsModule = ({ user, restaurantName, onChangePassword }) => {
   const [showProfile, setShowProfile] = useState(false);
+  const restaurant = user?.restaurant && typeof user.restaurant === 'object'
+    ? user.restaurant
+    : {};
+  const payments = Array.isArray(user?.payments)
+    ? user.payments
+    : Array.isArray(restaurant.payments)
+      ? restaurant.payments
+      : [];
+  const latestPayment = payments[payments.length - 1] || {};
+  const plan = user?.plan ?? restaurant.plan ?? user?.subscription?.plan;
+  const planName = typeof plan === 'object' ? plan?.name || plan?.planName : plan;
+  const paymentReceived = user?.paymentReceived
+    ?? user?.paid
+    ?? restaurant.paymentReceived
+    ?? restaurant.paid;
+  const paymentStatus = typeof paymentReceived === 'boolean'
+    ? paymentReceived ? 'Received' : 'Pending'
+    : payments.length ? 'Received' : 'Not available';
+  const amountPaid = latestPayment.total
+    ?? latestPayment.amount
+    ?? user?.amount
+    ?? restaurant.amount;
+  const formattedAmount = amountPaid === undefined
+    ? '—'
+    : Number.isFinite(Number(amountPaid))
+      ? `₹${Number(amountPaid).toLocaleString('en-IN')}`
+      : String(amountPaid);
   const profileDetails = [
-    ['Restaurant', restaurantName],
+    ['Restaurant name', restaurantName || restaurant.restaurantName || '—'],
+    ['Plan', planName || '—'],
+    ['Payment status', paymentStatus],
+    ['Paid via', latestPayment.mode || user?.mode || user?.paymentMode || restaurant.mode || '—'],
+    ['Amount paid', formattedAmount],
+    ['Payment reference', latestPayment.reference || user?.reference || restaurant.reference || '—'],
+    ['Plan expiry', user?.expiryDate || restaurant.expiryDate
+      ? new Date(user?.expiryDate || restaurant.expiryDate).toLocaleDateString('en-IN')
+      : '—'],
     ['Name', user?.name],
     ['Role', roleLabels[user?.role] || user?.role],
     ['Email', user?.email],
     ['Phone', user?.phone || user?.loginId || user?.username],
-  ].filter(([, value]) => value);
+  ].map(([label, value]) => [label, value || '—']);
 
   return (
     <section>

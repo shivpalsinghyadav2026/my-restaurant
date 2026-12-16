@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import { Minus, Plus, Printer, Send } from 'lucide-react';
 import { FieldError, RequiredMark, SectionHeading, StatusBadge } from '../shared/AdminModulePrimitives';
-import { MENU, inr, usePos } from '../../store/PosStore';
+import { inr, usePos } from '../../store/PosStore';
 import { confirmAction } from '../../services/confirmation';
 
 const OrdersModule = ({ user }) => {
   const role = user?.role || 'waiter';
-  const { tables, orders, outOfStock, placeOrder, updateOrder, setStatus, requestBill, cancelOrder, now } = usePos();
+  const { menu, tables, orders, outOfStock, placeOrder, updateOrder, setStatus, requestBill, cancelOrder, now } = usePos();
   const [tableId, setTableId] = useState('');
   const [cart, setCart] = useState({});
   const [notes, setNotes] = useState('');
   const [tab, setTab] = useState('Live');
   const [editingId, setEditingId] = useState('');
   const [error, setError] = useState('');
-  const cats = [...new Set(MENU.map((m) => m.cat))];
-  const lines = MENU.filter((m) => cart[m.id]).map((m) => ({ name: m.name, price: m.price, qty: cart[m.id], note: notes }));
+  const cats = [...new Set(menu.map((m) => m.cat))];
+  const lines = menu.filter((m) => cart[m.id]).map((m) => ({ name: m.name, price: m.price, qty: cart[m.id], note: notes }));
   const total = lines.reduce((a, l) => a + l.price * l.qty, 0);
   const change = (id, d) => setCart((c) => ({ ...c, [id]: Math.max((c[id] || 0) + d, 0) }));
   const canCancel = role !== 'waiter';
@@ -42,7 +42,9 @@ const OrdersModule = ({ user }) => {
   const edit = (order) => {
     setEditingId(order.id);
     setTableId(String(order.tableId));
-    setCart(Object.fromEntries(order.items.map((item) => [MENU.find((entry) => entry.name === item.name)?.id, item.qty])));
+    setCart(Object.fromEntries(order.items
+      .map((item) => [menu.find((entry) => entry.name === item.name)?.id, item.qty])
+      .filter(([id]) => id !== undefined)));
     setNotes(order.items[0]?.note || '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -67,7 +69,7 @@ const OrdersModule = ({ user }) => {
           {cats.map((c) => (
             <div key={c} className="mb-3">
               <p className="mb-2 text-xs font-semibold uppercase text-stone-500">{c}</p>
-              {MENU.filter((m) => m.cat === c).map((m) => {
+              {menu.filter((m) => m.cat === c).map((m) => {
                 const out = outOfStock.includes(m.name);
                 return (
                   <div key={m.id} className="flex items-center justify-between border-b border-stone-100 py-2 text-sm">

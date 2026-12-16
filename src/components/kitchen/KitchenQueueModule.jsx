@@ -1,10 +1,10 @@
 import { Check, Flame } from 'lucide-react';
 import { SectionHeading } from '../shared/AdminModulePrimitives';
-import { MENU, usePos } from '../../store/PosStore';
+import { usePos } from '../../store/PosStore';
 
 const KitchenQueueModule = ({ user }) => {
   const readOnly = user?.role === 'manager' || user?.role === 'waiter';
-  const { orders, now, placeOrder, setStatus, outOfStock, toggleStock } = usePos();
+  const { menu, orders, now, placeOrder, setStatus, outOfStock, toggleStock } = usePos();
   const cols = ['New', 'Preparing', 'Ready'];
   const color = (o) => {
     const m = (now - o.createdAt) / 60000;
@@ -162,7 +162,7 @@ const KitchenQueueModule = ({ user }) => {
         <div className="mt-8 rounded-2xl border border-stone-200 bg-white p-5">
           <h3 className="mb-3 font-semibold">Out of stock</h3>
           <div className="flex flex-wrap gap-2">
-            {MENU.map((m) => (
+            {menu.map((m) => (
               <button key={m.id} type="button" onClick={() => toggleStock(m.name)}
                 className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${outOfStock.includes(m.name) ? 'border-red-300 bg-red-50 text-red-700' : 'text-stone-600'}`}>
                 {m.name}{outOfStock.includes(m.name) && ' · out'}
