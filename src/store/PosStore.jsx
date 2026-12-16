@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import api, { errorMessage } from '../services/api';
 
 export const GST = 0.05;
 export const currency = (n) => `NPR ${Math.round(n).toLocaleString('en-NP')}`;
@@ -16,6 +17,18 @@ export const MENU = [
 ];
 
 const defaultTableNumber = (id) => `T-${String(id).padStart(2, '0')}`;
+const apiToTableStatus = {
+  available: 'free',
+  occupied: 'busy',
+  reserved: 'reserved',
+  free: 'free',
+  busy: 'busy',
+};
+const tableToApiStatus = {
+  free: 'available',
+  busy: 'occupied',
+  reserved: 'reserved',
+};
 const normalizeTables = (tables) => (Array.isArray(tables) ? tables : []).map((table, index) => ({
   ...table,
   tableNumber: table.tableNumber || defaultTableNumber(table.id || index + 1),
@@ -24,8 +37,29 @@ const normalizeTables = (tables) => (Array.isArray(tables) ? tables : []).map((t
   location: table.location || 'Indoor',
   tableType: table.tableType || table.type || 'Regular',
 }));
+const normalizeApiTable = (table) => {
+  const status = apiToTableStatus[table.status];
+  if (!status) throw new Error(`Unsupported table status: ${table.status || 'empty'}`);
+  return {
+    id: table._id || table.id,
+    tableNumber: table.tableNumber,
+    tableName: table.tableName || '',
+    seatingCapacity: Number(table.capacity ?? table.seatingCapacity ?? 4),
+    location: (table.location || 'indoor').replace(/\b\w/g, (letter) => letter.toUpperCase()),
+    tableType: (table.type || 'regular').replace(/\b\w/g, (letter) => letter.toUpperCase()),
+    status,
+  };
+};
+const toApiTable = (table) => ({
+  tableNumber: table.tableNumber,
+  tableName: table.tableName,
+  capacity: Number(table.seatingCapacity),
+  location: table.location.toLowerCase(),
+  type: table.tableType.toLowerCase(),
+  status: tableToApiStatus[table.status || 'free'],
+});
 export const getTableNumber = (tables, tableId) => (
-  tables.find((table) => Number(table.id) === Number(tableId))?.tableNumber
+  tables.find((table) => String(table.id) === String(tableId))?.tableNumber
   || defaultTableNumber(tableId)
 );
 
@@ -114,6 +148,27 @@ export function PosProvider({ children }) {
     }
   });
   const [now, setNow] = useState(Date.now());
+  const [tablesLoading, setTablesLoading] = useState(true);
+  const [tablesError, setTablesError] = useState('');
+
+  const loadTables = useCallback(async () => {
+    setTablesLoading(true);
+    setTablesError('');
+
+    try {
+      const { data } = await api.get('/tables');
+      if (!data.success || !Array.isArray(data.tables)) {
+        throw new Error(data.message || 'Invalid table list response.');
+      }
+      setS((current) => ({ ...current, tables: data.tables.map(normalizeApiTable) }));
+      return true;
+    } catch (err) {
+      setTablesError(errorMessage(err));
+      return false;
+    } finally {
+      setTablesLoading(false);
+    }
+  }, []);
 
   useEffect(() => { localStorage.setItem('koppee-pos', JSON.stringify(s)); }, [s]);
   useEffect(() => {
@@ -126,6 +181,14 @@ export function PosProvider({ children }) {
   const setTable = (s2, id, status) => s2.tables.map((t) => (t.id === id ? { ...t, status } : t));
 
   const actions = {
+    loadTables,
+    getTableById: async (id) => {
+      const { data } = await api.get(`/tables/${id}`);
+      if (!data.success || !data.table) {
+        throw new Error(data.message || 'Table details were not returned.');
+      }
+      return normalizeApiTable(data.table);
+    },
     placeOrder: (tableId, items) => setS((p) => {
       const id = `ORD-${p.seq.order + 1}`;
       const table = p.tables.find((entry) => entry.id === tableId);
@@ -149,15 +212,43 @@ export function PosProvider({ children }) {
       const stillOpen = p.orders.some((x) => x.id !== id && x.tableId === o.tableId && !['Billed', 'Cancelled'].includes(x.status));
       return { ...p, orders: p.orders.map((x) => (x.id === id ? { ...x, status: 'Cancelled' } : x)), tables: stillOpen ? p.tables : setTable(p, o.tableId, 'free') };
     }),
-    setTableStatus: (id, status) => setS((p) => ({ ...p, tables: setTable(p, id, status) })),
-    addTable: (details) => setS((p) => {
-      const id = p.tables.reduce((max, table) => Math.max(max, table.id), 0) + 1;
-      return { ...p, tables: [...p.tables, { id, ...details, status: 'free' }] };
-    }),
-    deleteTable: (id) => setS((p) => ({
-      ...p,
-      tables: p.tables.filter((table) => table.id !== id || table.status === 'busy'),
-    })),
+    setTableStatus: async (id, status) => {
+      const { data } = await api.patch(`/tables/${id}/status`, {
+        status: tableToApiStatus[status],
+      });
+      if (!data.success || !data.table) {
+        throw new Error(data.message || 'Table status update failed.');
+      }
+      const updatedTable = normalizeApiTable(data.table);
+      setS((p) => ({ ...p, tables: p.tables.map((table) => (table.id === id ? updatedTable : table)) }));
+      return updatedTable;
+    },
+    addTable: async (details) => {
+      const { data } = await api.post('/tables', toApiTable(details));
+      if (!data.success || !data.table) {
+        throw new Error(data.message || 'Table creation failed.');
+      }
+      const addedTable = normalizeApiTable(data.table);
+      setS((p) => ({ ...p, tables: [...p.tables, addedTable] }));
+      return addedTable;
+    },
+    updateTable: async (id, details) => {
+      const { data } = await api.put(`/tables/${id}`, toApiTable(details));
+      if (!data.success || !data.table) {
+        throw new Error(data.message || 'Table update failed.');
+      }
+      const updatedTable = normalizeApiTable(data.table);
+      setS((p) => ({ ...p, tables: p.tables.map((table) => (table.id === id ? updatedTable : table)) }));
+      return updatedTable;
+    },
+    deleteTable: async (id) => {
+      const { data } = await api.delete(`/tables/${id}`);
+      if (!data.success) {
+        throw new Error(data.message || 'Table deletion failed.');
+      }
+      setS((p) => ({ ...p, tables: p.tables.filter((table) => table.id !== id) }));
+      return true;
+    },
     addMenuItem: (item) => setS((p) => {
       const id = p.menu.reduce((max, entry) => Math.max(max, Number(entry.id) || 0), 0) + 1;
       return { ...p, menu: [...p.menu, { ...item, id }] };
@@ -236,5 +327,5 @@ export function PosProvider({ children }) {
     return { todayBills, open, late, topItem, billRequests: open.filter((o) => o.billRequested), credit: s.bills.filter((b) => b.mode === 'Credit' && !b.paid) };
   }, [s, now]);
 
-  return <Ctx.Provider value={{ ...s, now, ...derived, ...actions }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ ...s, now, tablesLoading, tablesError, ...derived, ...actions }}>{children}</Ctx.Provider>;
 }

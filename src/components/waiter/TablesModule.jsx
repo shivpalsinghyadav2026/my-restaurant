@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Plus, Trash2, X } from 'lucide-react';
+import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { SectionHeading, SummaryTile, FieldError, RequiredMark } from '../shared/AdminModulePrimitives';
 import { usePos } from '../../store/PosStore';
 import { confirmAction } from '../../services/confirmation';
+import { errorMessage } from '../../services/api';
 
 const tone = {
   free: 'border-green-300 bg-green-50 text-green-800',
@@ -18,11 +19,13 @@ const emptyTable = {
   tableType: 'Regular',
 };
 
+const normalizeTableNumber = (value) => String(value || '').trim().toUpperCase().replace(/[\s-]/g, '');
+
 const createTableNumber = (tables) => {
-  const existing = new Set(tables.map((table) => table.tableNumber?.trim().toUpperCase()));
+  const existing = new Set(tables.map((table) => normalizeTableNumber(table.tableNumber)));
   let number = 1;
   let candidate = `T-${String(number).padStart(2, '0')}`;
-  while (existing.has(candidate)) {
+  while (existing.has(normalizeTableNumber(candidate))) {
     number += 1;
     candidate = `T-${String(number).padStart(2, '0')}`;
   }
@@ -30,20 +33,55 @@ const createTableNumber = (tables) => {
 };
 
 const TablesModule = ({ user }) => {
-  const { tables, open, setTableStatus, addTable, deleteTable } = usePos();
+  const {
+    tables,
+    open,
+    tablesLoading,
+    tablesError,
+    loadTables,
+    getTableById,
+    setTableStatus,
+    addTable,
+    updateTable,
+    deleteTable,
+  } = usePos();
   const [showAddForm, setShowAddForm] = useState(false);
   const [form, setForm] = useState(emptyTable);
   const [error, setError] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [saving, setSaving] = useState(false);
   const count = (status) => tables.filter((table) => table.status === status).length;
   const owner = user?.role === 'owner';
 
   const openAddForm = () => {
     setForm({ ...emptyTable, tableNumber: createTableNumber(tables) });
     setError('');
+    setEditingId(null);
     setShowAddForm(true);
   };
 
-  const saveTable = (event) => {
+  const openEditForm = async (table) => {
+    setError('');
+    setSaving(true);
+    try {
+      const current = await getTableById(table.id);
+      setForm({
+        tableNumber: current.tableNumber || '',
+        tableName: current.tableName || '',
+        seatingCapacity: String(current.seatingCapacity || 4),
+        location: current.location || 'Indoor',
+        tableType: current.tableType || 'Regular',
+      });
+      setEditingId(current.id);
+      setShowAddForm(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveTable = async (event) => {
     event.preventDefault();
     const tableNumber = form.tableNumber.trim().toUpperCase();
     const seatingCapacity = Number(form.seatingCapacity);
@@ -53,21 +91,38 @@ const TablesModule = ({ user }) => {
       return;
     }
 
-    if (tables.some((table) => table.tableNumber?.trim().toUpperCase() === tableNumber)) {
+    if (tables.some((table) => (
+      table.id !== editingId
+      && normalizeTableNumber(table.tableNumber) === normalizeTableNumber(tableNumber)
+    ))) {
       setError('That table number already exists.');
       return;
     }
 
-    addTable({
+    const details = {
       tableNumber,
       tableName: form.tableName.trim(),
       seatingCapacity,
       location: form.location,
       tableType: form.tableType,
-    });
-    setShowAddForm(false);
-    setForm(emptyTable);
-    setError('');
+      status: editingId === null
+        ? 'free'
+        : tables.find((table) => table.id === editingId)?.status || 'free',
+    };
+
+    setSaving(true);
+    try {
+      if (editingId === null) await addTable(details);
+      else await updateTable(editingId, details);
+      setShowAddForm(false);
+      setForm(emptyTable);
+      setEditingId(null);
+      setError('');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const remove = async (table) => {
@@ -76,7 +131,29 @@ const TablesModule = ({ user }) => {
       title: 'Delete table?',
       confirmLabel: 'Delete',
     });
-    if (confirmed) deleteTable(table.id);
+    if (!confirmed) return;
+    setError('');
+    try {
+      await deleteTable(table.id);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  const changeStatus = async (table, status) => {
+    setError('');
+    try {
+      await setTableStatus(table.id, status);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  };
+
+  const closeForm = () => {
+    setShowAddForm(false);
+    setForm(emptyTable);
+    setEditingId(null);
+    setError('');
   };
 
   return (
@@ -99,12 +176,14 @@ const TablesModule = ({ user }) => {
         <form onSubmit={saveTable} className="mb-5 rounded-2xl border border-orange-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h3 className="font-semibold text-stone-900">Add restaurant table</h3>
+              <h3 className="font-semibold text-stone-900">
+                {editingId === null ? 'Add restaurant table' : 'Edit restaurant table'}
+              </h3>
               <p className="mt-1 text-sm text-stone-500">Enter the table details below.</p>
             </div>
             <button
               type="button"
-              onClick={() => setShowAddForm(false)}
+              onClick={closeForm}
               aria-label="Close add table form"
               className="rounded-lg p-2 text-stone-500 hover:bg-stone-100"
             >
@@ -177,12 +256,13 @@ const TablesModule = ({ user }) => {
 
           <FieldError message={error} />
           <div className="mt-5 flex flex-wrap gap-2">
-            <button type="submit" className="rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white">
-              Save table
+            <button type="submit" disabled={saving} className="rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60">
+              {saving ? 'Saving...' : editingId === null ? 'Save table' : 'Update table'}
             </button>
             <button
               type="button"
-              onClick={() => setShowAddForm(false)}
+              disabled={saving}
+              onClick={closeForm}
               className="rounded-xl border border-stone-200 px-5 py-2.5 text-sm font-semibold text-stone-700"
             >
               Cancel
@@ -197,6 +277,21 @@ const TablesModule = ({ user }) => {
         <SummaryTile label="Reserved" value={count('reserved')} tone="blue" />
       </div>
 
+      {error && !showAddForm && (
+        <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+      )}
+      {tablesError && (
+        <div role="alert" className="mb-4 flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between">
+          <span>Could not load tables: {tablesError}</span>
+          <button type="button" onClick={loadTables} className="self-start rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold sm:self-auto">
+            Retry
+          </button>
+        </div>
+      )}
+
+      {tablesLoading ? (
+        <p role="status" className="rounded-xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">Loading restaurant tables...</p>
+      ) : !tablesError && (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {tables.map((table) => {
           const orders = open.filter((order) => order.tableId === table.id);
@@ -223,7 +318,7 @@ const TablesModule = ({ user }) => {
                   Status
                   <select
                     value={table.status}
-                    onChange={(event) => setTableStatus(table.id, event.target.value)}
+                    onChange={(event) => changeStatus(table, event.target.value)}
                     disabled={table.status === 'busy'}
                     className="mt-1.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-2 text-sm normal-case"
                   >
@@ -233,15 +328,26 @@ const TablesModule = ({ user }) => {
                   </select>
                 </label>
                 {orders.length > 0 && <p className="mt-2 text-xs">{orders.length} open order(s)</p>}
-                <button
-                  type="button"
-                  onClick={() => remove(table)}
-                  disabled={table.status === 'busy'}
-                  aria-label={`Delete ${tableName}`}
-                  className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-red-600 disabled:opacity-40"
-                >
-                  <Trash2 size={14} /> Delete
-                </button>
+                <div className="mt-3 flex gap-3">
+                  <button
+                    type="button"
+                    onClick={() => openEditForm(table)}
+                    disabled={saving}
+                    aria-label={`Edit ${tableName}`}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 disabled:opacity-40"
+                  >
+                    <Pencil size={14} /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => remove(table)}
+                    disabled={table.status === 'busy'}
+                    aria-label={`Delete ${tableName}`}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 disabled:opacity-40"
+                  >
+                    <Trash2 size={14} /> Delete
+                  </button>
+                </div>
               </article>
             );
           }
@@ -251,7 +357,7 @@ const TablesModule = ({ user }) => {
               key={table.id}
               type="button"
               disabled={table.status === 'busy'}
-              onClick={() => setTableStatus(table.id, table.status === 'free' ? 'reserved' : 'free')}
+              onClick={() => changeStatus(table, table.status === 'free' ? 'reserved' : 'free')}
               className={`rounded-2xl border-2 p-5 text-left ${tone[table.status]} disabled:cursor-default`}
             >
               <span className="text-lg font-bold">{tableName}</span>
@@ -263,6 +369,7 @@ const TablesModule = ({ user }) => {
           );
         })}
       </div>
+      )}
     </section>
   );
 };

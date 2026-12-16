@@ -21,7 +21,8 @@ const OrdersModule = ({ user }) => {
   const canEdit = role === 'owner';
 
   const send = async () => {
-    if (!tableId || !lines.length) {
+    const selectedTable = tables.find((table) => String(table.id) === tableId);
+    if (!selectedTable || !lines.length) {
       setError('Select a table and add at least one item.');
       return;
     }
@@ -34,7 +35,7 @@ const OrdersModule = ({ user }) => {
     );
     if (confirmed) {
       if (editingId) updateOrder(editingId, lines);
-      else placeOrder(Number(tableId), lines);
+      else placeOrder(selectedTable.id, lines);
       setCart({}); setNotes(''); setEditingId('');
       setError('');
     }

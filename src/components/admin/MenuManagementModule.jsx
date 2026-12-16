@@ -1,12 +1,13 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Pencil,
   Plus,
   Search,
   Trash2,
   Utensils,
-  X
+  X,
+  RefreshCw
 } from 'lucide-react';
 
 import { confirmAction } from '../../services/confirmation';
@@ -16,7 +17,15 @@ import {
   SectionHeading
 } from '../shared/AdminModulePrimitives';
 
-import { currency, usePos } from '../../store/PosStore';
+import { currency } from '../../store/PosStore';
+
+// Backend API
+const API_URL = (
+  import.meta.env.VITE_API_URL ||
+  'https://myrestaurant-backend-wa0i.onrender.com/api'
+).replace(/\/$/, '');
+
+const MENU_API = `${API_URL}/menu`;
 
 const emptyItem = {
   name: '',
@@ -24,27 +33,85 @@ const emptyItem = {
   price: ''
 };
 
+// Get authentication token
+const getToken = () => {
+  return localStorage.getItem('koppee-token');
+};
+
+// Common API function
+const menuRequest = async (url, options = {}) => {
+  const token = getToken();
+
+  if (!token) {
+    throw new Error('Login session expired. Please log in again.');
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...options.headers
+    }
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      data.message || data.error || 'Something went wrong.'
+    );
+  }
+
+  return data;
+};
+
 const MenuManagementModule = () => {
-  const {
-    menu,
-    addMenuItem,
-    updateMenuItem,
-    deleteMenuItem
-  } = usePos();
+  const [menu, setMenu] = useState([]);
 
   const [form, setForm] = useState(emptyItem);
   const [editingId, setEditingId] = useState(null);
+
   const [showForm, setShowForm] = useState(false);
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
-  const [error, setError] = useState('');
 
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
+
+  // FETCH MENU ITEMS
+  const fetchMenu = async () => {
+    try {
+      setLoading(true);
+      setError('');
+
+      const data = await menuRequest(MENU_API);
+
+      setMenu(data.menus || []);
+    } catch (err) {
+      setError(err.message || 'Unable to fetch menu items.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Fetch when page opens
+  useEffect(() => {
+    fetchMenu();
+  }, []);
+
+  // Categories
   const categories = [
     ...new Set(
-      menu.map((item) => item.cat?.trim()).filter(Boolean)
+      menu
+        .map((item) => item.cat?.trim())
+        .filter(Boolean)
     )
   ].sort();
 
+  // Search and category filter
   const filteredItems = menu.filter((item) => {
     const matchesText = `${item.name} ${item.cat || ''}`
       .toLowerCase()
@@ -57,6 +124,7 @@ const MenuManagementModule = () => {
     return matchesText && matchesCategory;
   });
 
+  // Open add form
   const openNewForm = () => {
     setForm(emptyItem);
     setEditingId(null);
@@ -64,6 +132,7 @@ const MenuManagementModule = () => {
     setShowForm(true);
   };
 
+  // Open edit form
   const editItem = (item) => {
     setForm({
       name: item.name || '',
@@ -71,11 +140,12 @@ const MenuManagementModule = () => {
       price: String(item.price ?? '')
     });
 
-    setEditingId(item.id);
+    setEditingId(item._id);
     setError('');
     setShowForm(true);
   };
 
+  // Close form
   const closeForm = () => {
     setForm(emptyItem);
     setEditingId(null);
@@ -83,18 +153,19 @@ const MenuManagementModule = () => {
     setShowForm(false);
   };
 
-  const saveItem = () => {
+  // ADD / UPDATE MENU ITEM
+  const saveItem = async () => {
     const name = form.name.trim();
     const cat = form.cat.trim();
     const price = Number(form.price);
 
-    // Item name is mandatory
+    // Name required
     if (!name) {
       setError('Please enter item name.');
       return;
     }
 
-    // Price is mandatory
+    // Price required
     if (
       form.price === '' ||
       !Number.isFinite(price) ||
@@ -104,9 +175,9 @@ const MenuManagementModule = () => {
       return;
     }
 
-    // Category is optional
+    // Duplicate check
     const duplicate = menu.some((item) => (
-      item.id !== editingId &&
+      item._id !== editingId &&
       item.name?.toLowerCase() === name.toLowerCase()
     ));
 
@@ -115,21 +186,59 @@ const MenuManagementModule = () => {
       return;
     }
 
-    const item = {
+    const itemData = {
       name,
       cat,
       price
     };
 
-    if (editingId === null) {
-      addMenuItem(item);
-    } else {
-      updateMenuItem(editingId, item);
-    }
+    try {
+      setSaving(true);
+      setError('');
 
-    closeForm();
+      if (editingId === null) {
+        // POST - ADD MENU
+        const data = await menuRequest(MENU_API, {
+          method: 'POST',
+          body: JSON.stringify(itemData)
+        });
+
+        if (data.menu) {
+          setMenu((current) => [
+            data.menu,
+            ...current
+          ]);
+        }
+      } else {
+        // PUT - UPDATE MENU
+        const data = await menuRequest(
+          `${MENU_API}/${editingId}`,
+          {
+            method: 'PUT',
+            body: JSON.stringify(itemData)
+          }
+        );
+
+        if (data.menu) {
+          setMenu((current) =>
+            current.map((item) =>
+              item._id === editingId
+                ? data.menu
+                : item
+            )
+          );
+        }
+      }
+
+      closeForm();
+    } catch (err) {
+      setError(err.message || 'Unable to save menu item.');
+    } finally {
+      setSaving(false);
+    }
   };
 
+  // DELETE MENU ITEM
   const removeItem = async (item) => {
     const confirmed = await confirmAction(
       `Delete ${item.name} from the menu?`,
@@ -139,8 +248,24 @@ const MenuManagementModule = () => {
       }
     );
 
-    if (confirmed) {
-      deleteMenuItem(item.id);
+    if (!confirmed) return;
+
+    try {
+      setDeletingId(item._id);
+
+      await menuRequest(`${MENU_API}/${item._id}`, {
+        method: 'DELETE'
+      });
+
+      setMenu((current) =>
+        current.filter((menuItem) =>
+          menuItem._id !== item._id
+        )
+      );
+    } catch (err) {
+      alert(err.message || 'Unable to delete menu item.');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -162,10 +287,11 @@ const MenuManagementModule = () => {
       />
 
       <p className="mb-4 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs leading-5 text-blue-800">
-        Add menu items directly. Category is optional, so you can
-        add an item with or without a category.
+        Menu items are saved directly to your restaurant database.
+        Category is optional.
       </p>
 
+      {/* ADD / EDIT FORM */}
       {showForm && (
         <div className="mb-5 rounded-2xl border border-orange-200 bg-orange-50 p-5">
           <div className="flex items-start justify-between gap-3">
@@ -262,16 +388,20 @@ const MenuManagementModule = () => {
             <button
               type="button"
               onClick={saveItem}
-              className="rounded-xl bg-[#17110d] px-5 py-2.5 text-sm font-semibold text-white"
+              disabled={saving}
+              className="rounded-xl bg-[#17110d] px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {editingId === null
-                ? 'Add item'
-                : 'Save changes'}
+              {saving
+                ? 'Saving...'
+                : editingId === null
+                  ? 'Add item'
+                  : 'Save changes'}
             </button>
 
             <button
               type="button"
               onClick={closeForm}
+              disabled={saving}
               className="rounded-xl border border-stone-200 bg-white px-5 py-2.5 text-sm font-semibold text-stone-700"
             >
               Cancel
@@ -313,81 +443,127 @@ const MenuManagementModule = () => {
         </select>
       </div>
 
-      {/* MENU ITEMS */}
-      {filteredItems.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filteredItems.map((item) => (
-            <article
-              key={item.id}
-              className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-5"
-            >
-              <div className="flex items-start gap-3">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-700">
-                  <Utensils size={19} />
-                </span>
+      {/* REFRESH BUTTON */}
+      <div className="mb-4 flex justify-end">
+        <button
+          type="button"
+          onClick={fetchMenu}
+          disabled={loading}
+          className="inline-flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+        >
+          <RefreshCw
+            size={14}
+            className={loading ? 'animate-spin' : ''}
+          />
+          Refresh
+        </button>
+      </div>
 
-                <div className="min-w-0 flex-1">
-                  <h3 className="break-words font-semibold text-stone-900">
-                    {item.name}
-                  </h3>
+      {/* LOADING */}
+      {loading ? (
+        <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center">
+          <RefreshCw
+            size={25}
+            className="mx-auto animate-spin text-orange-600"
+          />
+          <p className="mt-3 text-sm text-stone-500">
+            Loading menu items...
+          </p>
+        </div>
+      ) : error && menu.length === 0 ? (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">
+          <p className="text-sm text-red-700">{error}</p>
 
-                  <p className="mt-1 text-xs text-stone-500">
-                    {item.cat || 'Uncategorized'}
-                  </p>
-                </div>
-
-                <p className="shrink-0 font-semibold text-stone-900">
-                  {currency(item.price)}
-                </p>
-              </div>
-
-              <div className="mt-4 flex justify-end gap-2 border-t border-stone-100 pt-3">
-                <button
-                  type="button"
-                  onClick={() => editItem(item)}
-                  aria-label={`Edit ${item.name}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-                >
-                  <Pencil size={14} />
-                  Edit
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => removeItem(item)}
-                  aria-label={`Delete ${item.name}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50"
-                >
-                  <Trash2 size={14} />
-                  Delete
-                </button>
-              </div>
-            </article>
-          ))}
+          <button
+            type="button"
+            onClick={fetchMenu}
+            className="mt-3 text-sm font-semibold text-red-700 underline"
+          >
+            Try again
+          </button>
         </div>
       ) : (
-        <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center">
-          <Utensils
-            size={26}
-            className="mx-auto text-stone-400"
-          />
+        <>
+          {/* MENU ITEMS */}
+          {filteredItems.length > 0 ? (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {filteredItems.map((item) => (
+                <article
+                  key={item._id}
+                  className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-5"
+                >
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-700">
+                      <Utensils size={19} />
+                    </span>
 
-          <p className="mt-3 text-sm font-medium text-stone-700">
-            {menu.length
-              ? 'No menu items match your search.'
-              : 'Your menu is empty.'}
-          </p>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="break-words font-semibold text-stone-900">
+                        {item.name}
+                      </h3>
 
-          {!menu.length && (
-            <button
-              type="button"
-              onClick={openNewForm}
-              className="mt-3 text-sm font-semibold text-orange-700"
-            >
-              Add your first menu item
-            </button>
+                      <p className="mt-1 text-xs text-stone-500">
+                        {item.cat || 'Uncategorized'}
+                      </p>
+                    </div>
+
+                    <p className="shrink-0 font-semibold text-stone-900">
+                      {currency(item.price)}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 flex justify-end gap-2 border-t border-stone-100 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => editItem(item)}
+                      aria-label={`Edit ${item.name}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                    >
+                      <Pencil size={14} />
+                      Edit
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => removeItem(item)}
+                      disabled={deletingId === item._id}
+                      aria-label={`Delete ${item.name}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      <Trash2 size={14} />
+                      {deletingId === item._id
+                        ? 'Deleting...'
+                        : 'Delete'}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-8 text-center">
+              <Utensils
+                size={26}
+                className="mx-auto text-stone-400"
+              />
+
+              <p className="mt-3 text-sm font-medium text-stone-700">
+                {menu.length
+                  ? 'No menu items match your search.'
+                  : 'Your menu is empty.'}
+              </p>
+
+              {!menu.length && (
+                <button
+                  type="button"
+                  onClick={openNewForm}
+                  className="mt-3 text-sm font-semibold text-orange-700"
+                >
+                  Add your first menu item
+                </button>
+              )}
+            </div>
           )}
-        </div>
+        </>
       )}
     </section>
   );

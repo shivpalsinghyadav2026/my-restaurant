@@ -16,6 +16,7 @@ import { ownerModuleIds } from './moduleIds';
 import { ADMIN_MODULES } from './adminModules';
 import WaiterPage from '../waiter/WaiterPage';
 import { waiterModuleIds } from '../waiter/moduleIds';
+import { usePos } from '../../store/PosStore';
 
 const AdminPanel = ({
   user,
@@ -24,6 +25,7 @@ const AdminPanel = ({
   managerPermissions,
   onManagerPermissionsChange,
 }) => {
+  const { loadTables } = usePos();
   const [activeModule, setActiveModule] = useState('overview');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -72,6 +74,9 @@ const AdminPanel = ({
       active = false;
     };
   }, [user?.id, profileRequestKey]);
+  useEffect(() => {
+    if (user?.id) loadTables();
+  }, [user?.id, loadTables]);
   const rolePages = {
     owner: OwnerPage,
     manager: ManagerPage,
