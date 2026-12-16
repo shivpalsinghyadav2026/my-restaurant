@@ -65,6 +65,19 @@ const AdminPanel = ({
     : 'overview';
   const title = ADMIN_MODULES.find((module) => module.id === currentModule)?.label || 'Overview';
   const WorkspacePage = rolePages[user.role];
+  const restaurantName = user.restaurantName
+    || user.restaurant_name
+    || user.restaurant?.restaurantName
+    || user.restaurant?.restaurant_name
+    || user.restaurant?.name
+    || (typeof user.restaurant === 'string' ? user.restaurant : '')
+    || 'Restaurant name unavailable';
+
+  const openPasswordModal = () => {
+    setPasswordError('');
+    setPasswordSuccess('');
+    setPasswordOpen(true);
+  };
 
   const changePassword = async (event) => {
     event.preventDefault();
@@ -120,22 +133,19 @@ const AdminPanel = ({
     <div className="min-h-screen bg-stone-100">
       <AdminSidebar
         user={user}
+        restaurantName={restaurantName}
         modules={visibleModules}
         activeModule={currentModule}
         onSelect={setActiveModule}
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
-        onChangePassword={() => {
-          setPasswordError('');
-          setPasswordSuccess('');
-          setPasswordOpen(true);
-        }}
         onLogout={onLogout}
       />
       <div className="min-h-screen lg:ml-72">
         <AdminTopbar
           title={title}
           user={user}
+          restaurantName={restaurantName}
           modules={visibleModules}
           onSelectModule={setActiveModule}
           onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
@@ -146,8 +156,10 @@ const AdminPanel = ({
             <WorkspacePage
               module={currentModule}
               user={user}
+              restaurantName={restaurantName}
               managerPermissions={managerPermissions}
               onManagerPermissionsChange={onManagerPermissionsChange}
+              onChangePassword={openPasswordModal}
             />
           )}
         </div>

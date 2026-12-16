@@ -4,7 +4,6 @@ import {
   ChefHat,
   ClipboardList,
   Coffee,
-  KeyRound,
   LayoutDashboard,
   LogOut,
   Package,
@@ -44,8 +43,8 @@ const AdminSidebar = ({
   onSelect,
   isOpen,
   onClose,
-  onChangePassword,
   onLogout,
+  restaurantName,
 }) => (
   <>
     {isOpen && (
@@ -65,8 +64,8 @@ const AdminSidebar = ({
         <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-600">
           <Coffee size={22} />
         </span>
-        <div>
-          <p className="font-bold tracking-[0.12em]">KOPPEE</p>
+        <div className="min-w-0">
+          <p className="truncate font-bold">{restaurantName}</p>
           <p className="text-xs text-stone-400">Restaurant POS</p>
         </div>
       </div>
@@ -105,17 +104,6 @@ const AdminSidebar = ({
       </nav>
 
       <div className="border-t border-white/10 px-3 py-4">
-        <button
-          type="button"
-          onClick={() => {
-            onChangePassword();
-            onClose();
-          }}
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-stone-300 hover:bg-white/10 hover:text-white"
-        >
-          <KeyRound size={18} />
-          Change password
-        </button>
         <button
           type="button"
           onClick={onLogout}

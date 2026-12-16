@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Bell, Menu, Search } from 'lucide-react';
 import { usePos } from '../../store/PosStore';
 
-const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar }) => {
+const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar, restaurantName }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [query, setQuery] = useState('');
@@ -28,7 +28,7 @@ const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar }) 
       </button>
       <div className="min-w-0">
         <p className="truncate text-lg font-semibold text-stone-900 sm:text-xl">{title}</p>
-        <p className="hidden text-xs text-stone-500 sm:block">Koppee Restaurant · New Delhi</p>
+        <p className="hidden truncate text-xs text-stone-500 sm:block">{restaurantName}</p>
       </div>
     </div>
 

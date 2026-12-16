@@ -19,10 +19,16 @@ const modulePages = {
   ledger: LedgerModule,
   expenses: ExpensesModule,
   reports: ReportsModule,
-  settings: SettingsModule,
 };
 
-const OwnerPage = ({ module, user, managerPermissions, onManagerPermissionsChange }) => {
+const OwnerPage = ({
+  module,
+  user,
+  restaurantName,
+  managerPermissions,
+  onManagerPermissionsChange,
+  onChangePassword,
+}) => {
   if (module === 'overview') return <DashboardPage user={user} managerPermissions={managerPermissions} />;
   if (module === 'staff') {
     return (
@@ -30,6 +36,15 @@ const OwnerPage = ({ module, user, managerPermissions, onManagerPermissionsChang
         isOwner
         managerPermissions={managerPermissions}
         onManagerPermissionsChange={onManagerPermissionsChange}
+      />
+    );
+  }
+  if (module === 'settings') {
+    return (
+      <SettingsModule
+        user={user}
+        restaurantName={restaurantName}
+        onChangePassword={onChangePassword}
       />
     );
   }
