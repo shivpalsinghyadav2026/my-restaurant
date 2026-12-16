@@ -34,7 +34,7 @@ const SettingsModule = ({ user, restaurantName, restaurantProfile, onChangePassw
   const formattedAmount = amountPaid === undefined
     ? '—'
     : Number.isFinite(Number(amountPaid))
-      ? `₹${Number(amountPaid).toLocaleString('en-IN')}`
+      ? `NPR ${Number(amountPaid).toLocaleString('en-NP')}`
       : String(amountPaid);
   const profileDetails = [
     ['Restaurant name', restaurantName || restaurant.restaurantName || '—'],
@@ -48,7 +48,7 @@ const SettingsModule = ({ user, restaurantName, restaurantProfile, onChangePassw
     ['Amount paid', formattedAmount],
     ['Payment reference', latestPayment.reference || restaurant.reference || user?.reference || '—'],
     ['Plan expiry', restaurant.expiryDate
-      ? new Date(restaurant.expiryDate).toLocaleDateString('en-IN')
+      ? new Date(restaurant.expiryDate).toLocaleDateString('en-NP')
       : '—'],
     ['Name', user?.name],
     ['Role', roleLabels[user?.role] || user?.role],

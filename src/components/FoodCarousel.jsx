@@ -3,10 +3,10 @@ import { Link } from 'react-router-dom';
 
 const FoodCarousel = () => {
   const foods = [
-    { name: "Sandwich", price: "Rs. 129/-", img: "https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=200&h=200&fit=crop" },
-    { name: "Pizza", price: "Rs. 129/-", img: "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=200&h=200&fit=crop" },
-    { name: "Biryani", price: "Rs. 129/-", img: "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=200&h=200&fit=crop" },
-    { name: "Burger", price: "Rs. 129/-", img: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=200&h=200&fit=crop" },
+    { name: "Sandwich", price: "NPR 129/-", img: "https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=200&h=200&fit=crop" },
+    { name: "Pizza", price: "NPR 129/-", img: "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=200&h=200&fit=crop" },
+    { name: "Biryani", price: "NPR 129/-", img: "https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=200&h=200&fit=crop" },
+    { name: "Burger", price: "NPR 129/-", img: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=200&h=200&fit=crop" },
   ];
 
   return (

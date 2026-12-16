@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Minus, Plus, Printer, Send } from 'lucide-react';
 import { FieldError, RequiredMark, SectionHeading, StatusBadge } from '../shared/AdminModulePrimitives';
-import { inr, usePos } from '../../store/PosStore';
+import { currency, getTableNumber, usePos } from '../../store/PosStore';
 import { confirmAction } from '../../services/confirmation';
 
 const OrdersModule = ({ user }) => {
@@ -26,7 +26,7 @@ const OrdersModule = ({ user }) => {
       return;
     }
     const confirmed = await confirmAction(
-      `${editingId ? 'Update' : 'Send'} KOT for Table ${tableId}?`,
+      `${editingId ? 'Update' : 'Send'} KOT for Table ${getTableNumber(tables, Number(tableId))}?`,
       {
         title: editingId ? 'Update KOT?' : 'Send KOT?',
         confirmLabel: editingId ? 'Update' : 'Send',
@@ -50,7 +50,7 @@ const OrdersModule = ({ user }) => {
   };
   const printKOT = (order) => {
     const w = window.open('', '_blank', 'width=360,height=520');
-    w.document.write(`<pre style="font:14px monospace">KOPPEE KOT\n${order.id} · Table ${order.tableId}\n${new Date(order.createdAt).toLocaleString()}\n----------------\n${order.items.map((i) => `${i.qty} × ${i.name}`).join('\n')}\n${order.items[0]?.note ? `\nNote: ${order.items[0].note}` : ''}</pre>`);
+    w.document.write(`<pre style="font:14px monospace">KOPPEE KOT\n${order.id} · Table ${order.tableNumber || getTableNumber(tables, order.tableId)}\n${new Date(order.createdAt).toLocaleString()}\n----------------\n${order.items.map((i) => `${i.qty} × ${i.name}`).join('\n')}\n${order.items[0]?.note ? `\nNote: ${order.items[0].note}` : ''}</pre>`);
     w.document.close();
     w.print();
   };
@@ -64,7 +64,13 @@ const OrdersModule = ({ user }) => {
           <label className="mb-1 block text-xs font-semibold text-stone-500">Table<RequiredMark /></label>
           <select required value={tableId} onChange={(e) => setTableId(e.target.value)} disabled={Boolean(editingId)} className="mb-4 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm disabled:bg-stone-100">
             <option value="">Select table</option>
-            {tables.filter((t) => t.status !== 'reserved' || true).map((t) => <option key={t.id} value={t.id}>Table {t.id} ({t.status})</option>)}
+            {tables.map((table) => (
+              <option key={table.id} value={table.id}>
+                Table {table.tableNumber || getTableNumber(tables, table.id)}
+                {table.tableName ? ` · ${table.tableName}` : ''}
+                {' · '}{table.status} · {table.seatingCapacity || 4} seats
+              </option>
+            ))}
           </select>
           {cats.map((c) => (
             <div key={c} className="mb-3">
@@ -73,7 +79,7 @@ const OrdersModule = ({ user }) => {
                 const out = outOfStock.includes(m.name);
                 return (
                   <div key={m.id} className="flex items-center justify-between border-b border-stone-100 py-2 text-sm">
-                    <span className={out ? 'text-stone-400 line-through' : ''}>{m.name} · {inr(m.price)}{out && ' (out of stock)'}</span>
+                    <span className={out ? 'text-stone-400 line-through' : ''}>{m.name} · {currency(m.price)}{out && ' (out of stock)'}</span>
                     <span className="flex items-center gap-2">
                       <button type="button" disabled={out} onClick={() => change(m.id, -1)} className="rounded-lg border p-1"><Minus size={14} /></button>
                       <b className="w-5 text-center">{cart[m.id] || 0}</b>
@@ -88,7 +94,7 @@ const OrdersModule = ({ user }) => {
           <FieldError message={error} />
           <button type="button" onClick={send} disabled={!tableId || !lines.length}
             className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
-            <Send size={16} /> {editingId ? 'Update KOT' : 'Send KOT'} · {inr(total)}
+            <Send size={16} /> {editingId ? 'Update KOT' : 'Send KOT'} · {currency(total)}
           </button>
           {editingId && <button type="button" onClick={() => { setEditingId(''); setCart({}); setNotes(''); }} className="mt-2 w-full rounded-xl border border-stone-200 py-2.5 text-sm">Cancel edit</button>}
         </div>
@@ -106,7 +112,7 @@ const OrdersModule = ({ user }) => {
               return (
                 <article key={o.id} className="rounded-2xl border border-stone-200 bg-white p-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-semibold">{o.id} · Table {o.tableId}</h3>
+                    <h3 className="font-semibold">{o.id} · Table {o.tableNumber || getTableNumber(tables, o.tableId)}</h3>
                     <StatusBadge status={o.status} />
                   </div>
                   <p className="mt-2 text-sm text-stone-600">{o.items.map((i) => `${i.qty} × ${i.name}`).join(', ')}</p>

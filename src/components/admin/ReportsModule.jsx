@@ -3,21 +3,21 @@ import { Download } from 'lucide-react';
 import { DemoNotice, SectionHeading, SummaryTile } from '../shared/AdminModulePrimitives';
 
 const bars = [
-  { day: 'Mon', height: '45%', amount: '₹28k' },
-  { day: 'Tue', height: '62%', amount: '₹36k' },
-  { day: 'Wed', height: '52%', amount: '₹31k' },
-  { day: 'Thu', height: '78%', amount: '₹44k' },
-  { day: 'Fri', height: '68%', amount: '₹39k' },
-  { day: 'Sat', height: '92%', amount: '₹52k' },
-  { day: 'Sun', height: '58%', amount: '₹34k' },
+  { day: 'Mon', height: '45%', amount: 'NPR 28k' },
+  { day: 'Tue', height: '62%', amount: 'NPR 36k' },
+  { day: 'Wed', height: '52%', amount: 'NPR 31k' },
+  { day: 'Thu', height: '78%', amount: 'NPR 44k' },
+  { day: 'Fri', height: '68%', amount: 'NPR 39k' },
+  { day: 'Sat', height: '92%', amount: 'NPR 52k' },
+  { day: 'Sun', height: '58%', amount: 'NPR 34k' },
 ];
 
 const ReportsModule = () => {
   const [notice, setNotice] = useState('');
   const exportReport = () => {
     const csv = [
-      ['Day', 'Sales (INR)'],
-      ...bars.map((bar) => [bar.day, bar.amount.replace('₹', '').replace('k', '000')]),
+      ['Day', 'Sales (NPR)'],
+      ...bars.map((bar) => [bar.day, bar.amount.replace('NPR ', '').replace('k', '000')]),
     ].map((row) => row.join(',')).join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
@@ -45,14 +45,14 @@ const ReportsModule = () => {
       />
       {notice && <DemoNotice message={notice} />}
       <div className="grid gap-4 sm:grid-cols-3">
-        <SummaryTile label="Gross sales" value="₹2,64,000" tone="green" />
+        <SummaryTile label="Gross sales" value="NPR 2,64,000" tone="green" />
         <SummaryTile label="Orders served" value="842" tone="blue" />
-        <SummaryTile label="Average bill" value="₹314" tone="orange" />
+        <SummaryTile label="Average bill" value="NPR 314" tone="orange" />
       </div>
       <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
         <div className="mb-7">
           <h3 className="font-semibold text-stone-900">Sales this week</h3>
-          <p className="mt-1 text-xs text-stone-500">Illustrative demo data · INR</p>
+          <p className="mt-1 text-xs text-stone-500">Illustrative demo data · NPR</p>
         </div>
         <div className="flex h-56 items-end justify-between gap-2 border-b border-stone-200 pb-2 sm:gap-5">
           {bars.map((bar) => (

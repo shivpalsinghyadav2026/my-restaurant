@@ -1,10 +1,10 @@
 import { Check, Flame } from 'lucide-react';
 import { SectionHeading } from '../shared/AdminModulePrimitives';
-import { usePos } from '../../store/PosStore';
+import { getTableNumber, usePos } from '../../store/PosStore';
 
 const KitchenQueueModule = ({ user }) => {
   const readOnly = user?.role === 'manager' || user?.role === 'waiter';
-  const { menu, orders, now, placeOrder, setStatus, outOfStock, toggleStock } = usePos();
+  const { menu, tables, orders, now, placeOrder, setStatus, outOfStock, toggleStock } = usePos();
   const cols = ['New', 'Preparing', 'Ready'];
   const color = (o) => {
     const m = (now - o.createdAt) / 60000;
@@ -42,7 +42,7 @@ const KitchenQueueModule = ({ user }) => {
             </span>
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-orange-700">New order arrived</p>
-              <h3 className="mt-1 font-semibold text-stone-900">{incomingOrder.id} · Table {incomingOrder.tableId}</h3>
+              <h3 className="mt-1 font-semibold text-stone-900">{incomingOrder.id} · Table {incomingOrder.tableNumber || getTableNumber(tables, incomingOrder.tableId)}</h3>
               <p className="mt-1 text-sm text-stone-600">
                 {incomingOrder.items.map((item) => `${item.qty} × ${item.name}`).join(', ')}
               </p>
@@ -75,7 +75,7 @@ const KitchenQueueModule = ({ user }) => {
             </span>
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-orange-700">New order arrived</p>
-              <h3 className="mt-1 font-semibold text-stone-900">{incomingOrder.id} · Table {incomingOrder.tableId}</h3>
+              <h3 className="mt-1 font-semibold text-stone-900">{incomingOrder.id} · Table {incomingOrder.tableNumber || getTableNumber(tables, incomingOrder.tableId)}</h3>
               <p className="mt-1 text-sm text-stone-600">
                 {incomingOrder.items.map((item) => `${item.qty} × ${item.name}`).join(', ')}
               </p>
@@ -109,7 +109,7 @@ const KitchenQueueModule = ({ user }) => {
             </span>
             <div>
               <p className="text-xs font-bold uppercase tracking-wide text-orange-700">New order arrived</p>
-              <h3 className="mt-1 font-semibold text-stone-900">{incomingOrder.id} · Table {incomingOrder.tableId}</h3>
+              <h3 className="mt-1 font-semibold text-stone-900">{incomingOrder.id} · Table {incomingOrder.tableNumber || getTableNumber(tables, incomingOrder.tableId)}</h3>
               <p className="mt-1 text-sm text-stone-600">
                 {incomingOrder.items.map((item) => `${item.qty} × ${item.name}`).join(', ')}
               </p>
@@ -142,7 +142,7 @@ const KitchenQueueModule = ({ user }) => {
               {orders.filter((o) => o.status === c).map((o) => (
                 <article key={o.id} className={`rounded-2xl border-2 bg-white p-4 ${color(o)}`}>
                   <p className="text-xs font-semibold text-orange-700">{o.id} · {Math.floor((now - o.createdAt) / 60000)} min</p>
-                  <h4 className="text-lg font-semibold">Table {o.tableId}</h4>
+                  <h4 className="text-lg font-semibold">Table {o.tableNumber || getTableNumber(tables, o.tableId)}</h4>
                   <ul className="mt-2 text-sm">{o.items.map((i) => <li key={i.name}>{i.qty} × {i.name}</li>)}</ul>
                   {o.items[0]?.note && <p className="mt-1 text-xs text-stone-500">Note: {o.items[0].note}</p>}
                   {!readOnly && c !== 'Ready' && (

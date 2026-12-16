@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { Bell, Menu, Search } from 'lucide-react';
-import { usePos } from '../../store/PosStore';
+import { getTableNumber, usePos } from '../../store/PosStore';
 
 const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar, restaurantName }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [query, setQuery] = useState('');
-  const { late, billRequests, outOfStock } = usePos();
+  const { late, billRequests, outOfStock, tables } = usePos();
   const notifications = [
-    ...late.map((order) => `Kitchen late order: ${order.id} · Table ${order.tableId}`),
-    ...billRequests.map((order) => `Bill pending: Table ${order.tableId}`),
+    ...late.map((order) => `Kitchen late order: ${order.id} · Table ${order.tableNumber || getTableNumber(tables, order.tableId)}`),
+    ...billRequests.map((order) => `Bill pending: Table ${order.tableNumber || getTableNumber(tables, order.tableId)}`),
     ...outOfStock.map((name) => `Low stock / out of stock: ${name}`),
     'Staff attendance alert: 2 staff members absent',
   ];

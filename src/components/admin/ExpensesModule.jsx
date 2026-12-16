@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { FieldError, RequiredMark, SectionHeading, SimpleTable, SummaryTile } from '../shared/AdminModulePrimitives';
 import { confirmAction } from '../../services/confirmation';
+import { currency } from '../../store/PosStore';
 
 const initialExpenses = [
   { id: 'EXP-511', description: 'Coffee beans purchase', category: 'Raw material', date: 'Today', amount: 4800 },
@@ -79,7 +80,7 @@ const ExpensesModule = () => {
         }
       />
       <div className="mb-5 grid gap-4 sm:grid-cols-3">
-        <SummaryTile label="Recorded entries" value={`₹${total.toLocaleString('en-IN')}`} tone="orange" />
+        <SummaryTile label="Recorded entries" value={currency(total)} tone="orange" />
         <SummaryTile label="Purchase entries" value={expenses.length} tone="blue" />
         <SummaryTile label="Awaiting review" value="2" tone="amber" />
       </div>
@@ -96,7 +97,7 @@ const ExpensesModule = () => {
           <label className="text-xs font-semibold text-stone-500">Date<RequiredMark />
             <input required value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} placeholder="Date" className="mt-1.5 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm" />
           </label>
-          <label className="text-xs font-semibold text-stone-500">Amount (₹)<RequiredMark />
+          <label className="text-xs font-semibold text-stone-500">Amount (NPR)<RequiredMark />
             <input required type="number" min="1" value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} placeholder="Amount" className="mt-1.5 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm" />
           </label>
           <div className="flex gap-2">
@@ -111,7 +112,7 @@ const ExpensesModule = () => {
           {['All', 'Raw material', 'Inventory', 'Operations', 'Maintenance', 'Utilities'].map((c) => <option key={c}>{c}</option>)}
         </select>
         <button type="button" onClick={exportCsv} className="rounded-lg bg-stone-900 px-4 py-2 font-semibold text-white">Export CSV</button>
-        <span className="text-stone-500">Filtered total: ₹{shown.reduce((s, e) => s + e.amount, 0).toLocaleString('en-IN')}</span>
+        <span className="text-stone-500">Filtered total: {currency(shown.reduce((s, e) => s + e.amount, 0))}</span>
       </div>
       <SimpleTable
         columns={['Reference', 'Description', 'Category', 'Date', 'Amount', 'Actions']}
@@ -122,7 +123,7 @@ const ExpensesModule = () => {
             expense.description,
             expense.category,
             expense.date,
-            <strong key="amount">₹{expense.amount.toLocaleString('en-IN')}</strong>,
+            <strong key="amount">{currency(expense.amount)}</strong>,
             <span key="actions" className="flex gap-2">
               <button type="button" aria-label={`Edit ${expense.id}`} onClick={() => edit(expense)} className="rounded-lg border border-stone-200 p-2 text-blue-700"><Pencil size={15} /></button>
               <button type="button" aria-label={`Delete ${expense.id}`} onClick={() => remove(expense.id)} className="rounded-lg border border-red-200 p-2 text-red-600"><Trash2 size={15} /></button>

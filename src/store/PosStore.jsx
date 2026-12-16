@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 export const GST = 0.05;
-export const inr = (n) => `₹${Math.round(n).toLocaleString('en-IN')}`;
+export const currency = (n) => `NPR ${Math.round(n).toLocaleString('en-NP')}`;
 
 export const MENU = [
   { id: 1, name: 'Masala chai', cat: 'Beverages', price: 40 },
@@ -15,12 +15,31 @@ export const MENU = [
   { id: 9, name: 'Brownie', cat: 'Dessert', price: 130 },
 ];
 
+const defaultTableNumber = (id) => `T-${String(id).padStart(2, '0')}`;
+const normalizeTables = (tables) => (Array.isArray(tables) ? tables : []).map((table, index) => ({
+  ...table,
+  tableNumber: table.tableNumber || defaultTableNumber(table.id || index + 1),
+  tableName: table.tableName || '',
+  seatingCapacity: table.seatingCapacity ?? 4,
+  location: table.location || 'Indoor',
+  tableType: table.tableType || table.type || 'Regular',
+}));
+export const getTableNumber = (tables, tableId) => (
+  tables.find((table) => Number(table.id) === Number(tableId))?.tableNumber
+  || defaultTableNumber(tableId)
+);
+
 const createDemoState = () => {
   const now = Date.now();
   return {
     menu: MENU,
     tables: Array.from({ length: 12 }, (_, i) => ({
       id: i + 1,
+      tableNumber: defaultTableNumber(i + 1),
+      tableName: '',
+      seatingCapacity: 4,
+      location: 'Indoor',
+      tableType: 'Regular',
       status: [2, 5, 8].includes(i + 1) ? 'busy' : 'free',
     })),
     orders: [
@@ -72,8 +91,11 @@ export function PosProvider({ children }) {
     try {
       const saved = JSON.parse(localStorage.getItem('koppee-pos'));
       if (saved?.orders?.length) {
+        const demo = createDemoState();
         return {
+          ...demo,
           ...saved,
+          tables: normalizeTables(Array.isArray(saved.tables) ? saved.tables : demo.tables),
           menu: Array.isArray(saved.menu) ? saved.menu : MENU,
         };
       }
@@ -81,6 +103,7 @@ export function PosProvider({ children }) {
       return saved
         ? {
             ...demo,
+            tables: normalizeTables(Array.isArray(saved.tables) ? saved.tables : demo.tables),
             bills: saved.bills || [],
             outOfStock: saved.outOfStock || [],
             menu: Array.isArray(saved.menu) ? saved.menu : MENU,
@@ -105,7 +128,17 @@ export function PosProvider({ children }) {
   const actions = {
     placeOrder: (tableId, items) => setS((p) => {
       const id = `ORD-${p.seq.order + 1}`;
-      const order = { id, tableId, items, status: 'New', createdAt: Date.now(), billRequested: false };
+      const table = p.tables.find((entry) => entry.id === tableId);
+      const order = {
+        id,
+        tableId,
+        tableNumber: table?.tableNumber || defaultTableNumber(tableId),
+        tableName: table?.tableName || '',
+        items,
+        status: 'New',
+        createdAt: Date.now(),
+        billRequested: false,
+      };
       return { ...p, orders: [order, ...p.orders], tables: setTable(p, tableId, 'busy'), seq: { ...p.seq, order: p.seq.order + 1 } };
     }),
     setStatus: (id, status) => setS((p) => ({ ...p, orders: p.orders.map((o) => (o.id === id ? { ...o, status } : o)) })),
@@ -117,9 +150,9 @@ export function PosProvider({ children }) {
       return { ...p, orders: p.orders.map((x) => (x.id === id ? { ...x, status: 'Cancelled' } : x)), tables: stillOpen ? p.tables : setTable(p, o.tableId, 'free') };
     }),
     setTableStatus: (id, status) => setS((p) => ({ ...p, tables: setTable(p, id, status) })),
-    addTable: () => setS((p) => {
+    addTable: (details) => setS((p) => {
       const id = p.tables.reduce((max, table) => Math.max(max, table.id), 0) + 1;
-      return { ...p, tables: [...p.tables, { id, status: 'free' }] };
+      return { ...p, tables: [...p.tables, { id, ...details, status: 'free' }] };
     }),
     deleteTable: (id) => setS((p) => ({
       ...p,
@@ -161,6 +194,8 @@ export function PosProvider({ children }) {
         id: `BILL-${s.seq.bill + 1}`,
         orderId,
         tableId: o.tableId,
+        tableNumber: o.tableNumber || getTableNumber(s.tables, o.tableId),
+        tableName: o.tableName || '',
         items: o.items.map((item) => ({ ...item })),
         sub,
         discount,

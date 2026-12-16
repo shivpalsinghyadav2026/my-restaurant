@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Printer } from 'lucide-react';
 import { DemoNotice, FieldError, RequiredMark, SectionHeading, SimpleTable, StatusBadge, SummaryTile } from '../shared/AdminModulePrimitives';
-import { GST, inr, usePos } from '../../store/PosStore';
+import { GST, currency, getTableNumber, usePos } from '../../store/PosStore';
 import { confirmAction } from '../../services/confirmation';
 
 const MODES = ['Cash', 'UPI', 'Card', 'Credit'];
@@ -13,7 +13,7 @@ const escapeHtml = (value) => String(value ?? '')
   .replaceAll('"', '&quot;')
   .replaceAll("'", '&#039;');
 
-const money = (value) => `₹${Number(value || 0).toFixed(2)}`;
+const money = (value) => `NPR ${Number(value || 0).toFixed(2)}`;
 
 const getRestaurantSettings = () => {
   try {
@@ -71,8 +71,8 @@ const buildReceiptHtml = (bill) => {
           </div>
           <div class="line"></div>
           <div><b>Bill:</b> ${escapeHtml(bill.id)}</div>
-          <div><b>Table:</b> ${escapeHtml(bill.tableId)}</div>
-          <div><b>Date:</b> ${escapeHtml(new Date(bill.at).toLocaleString('en-IN'))}</div>
+          <div><b>Table:</b> ${escapeHtml(bill.tableNumber || `T-${String(bill.tableId).padStart(2, '0')}`)}</div>
+          <div><b>Date:</b> ${escapeHtml(new Date(bill.at).toLocaleString('en-NP'))}</div>
           ${bill.customer ? `<div><b>Customer:</b> ${escapeHtml(bill.customer)}</div>` : ''}
           ${bill.dueDate ? `<div><b>Due date:</b> ${escapeHtml(bill.dueDate)}</div>` : ''}
           <div class="line"></div>
@@ -98,7 +98,7 @@ const buildReceiptHtml = (bill) => {
 };
 
 const BillingModule = () => {
-  const { open, orders, bills, todayBills, generateBill, refundBill } = usePos();
+  const { open, orders, bills, tables, todayBills, generateBill, refundBill } = usePos();
   const [tab, setTab] = useState('new');
   const [sel, setSel] = useState('');
   const [mode, setMode] = useState('Cash');
@@ -148,6 +148,7 @@ const BillingModule = () => {
     w.document.open();
     const printableBill = {
       ...b,
+      tableNumber: b.tableNumber || getTableNumber(tables, b.tableId),
       items: b.items || orders.find((order) => order.id === b.orderId)?.items || [],
     };
     w.document.write(buildReceiptHtml(printableBill));
@@ -163,7 +164,7 @@ const BillingModule = () => {
     });
     if (confirmed) refundBill(bill.id);
   };
-  const searched = bills.filter((b) => `${b.id} ${b.tableId} ${b.customer}`.toLowerCase().includes(query.toLowerCase()));
+  const searched = bills.filter((b) => `${b.id} ${b.tableNumber || getTableNumber(tables, b.tableId)} ${b.customer}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
     <section>
@@ -182,21 +183,21 @@ const BillingModule = () => {
             {open.length === 0 && <p className="text-sm text-stone-500">No open orders.</p>}
             {open.map((o) => (
               <button key={o.id} type="button" onClick={() => setSel(o.id)} className={`mb-2 flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left text-sm ${sel === o.id ? 'border-orange-500 bg-orange-50' : ''}`}>
-                <span>{o.id} · Table {o.tableId} {o.billRequested && <b className="ml-2 text-blue-700">Bill requested</b>}</span>
+                <span>{o.id} · Table {o.tableNumber || getTableNumber(tables, o.tableId)} {o.billRequested && <b className="ml-2 text-blue-700">Bill requested</b>}</span>
                 <StatusBadge status={o.status} />
               </button>
             ))}
           </div>
           {order && (
             <div className="rounded-2xl border border-stone-200 bg-white p-5 text-sm">
-              {order.items.map((i) => <p key={i.name} className="flex justify-between"><span>{i.qty} × {i.name}</span><span>{inr(i.qty * i.price)}</span></p>)}
+              {order.items.map((i) => <p key={i.name} className="flex justify-between"><span>{i.qty} × {i.name}</span><span>{currency(i.qty * i.price)}</span></p>)}
               <hr className="my-3" />
-              <p className="flex justify-between"><span>Subtotal</span><span>{inr(sub)}</span></p>
-              <label className="mt-2 flex items-center justify-between">Discount (₹)
+              <p className="flex justify-between"><span>Subtotal</span><span>{currency(sub)}</span></p>
+              <label className="mt-2 flex items-center justify-between">Discount (NPR)
                 <input type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} className="w-24 rounded-lg border px-2 py-1 text-right" />
               </label>
-              <p className="mt-2 flex justify-between"><span>GST 5%</span><span>{inr(after * GST)}</span></p>
-              <p className="mt-2 flex justify-between text-lg font-bold"><span>Total</span><span>{inr(total)}</span></p>
+              <p className="mt-2 flex justify-between"><span>GST 5%</span><span>{currency(after * GST)}</span></p>
+              <p className="mt-2 flex justify-between text-lg font-bold"><span>Total</span><span>{currency(total)}</span></p>
               <div className="mt-4 grid grid-cols-4 gap-2">
                 {MODES.map((m) => <button key={m} type="button" onClick={() => setMode(m)} className={`rounded-lg border py-2 text-xs font-semibold ${mode === m ? 'border-orange-500 bg-orange-50 text-orange-700' : ''}`}>{m === 'Credit' ? 'Credit (Udhaar)' : m}</button>)}
               </div>
@@ -221,7 +222,7 @@ const BillingModule = () => {
         <>
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by bill, table or customer" className="mb-4 w-full rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm" />
           <SimpleTable columns={['Bill', 'Table', 'Amount', 'Mode', 'Status', 'Actions']}
-            rows={searched.map((b) => ({ id: b.id, cells: [<b key="i">{b.id}</b>, `Table ${b.tableId}`, inr(b.total), b.mode, <StatusBadge key="s" status={b.refunded ? 'Refunded' : b.paid ? 'Paid' : 'Due'} />,
+            rows={searched.map((b) => ({ id: b.id, cells: [<b key="i">{b.id}</b>, `Table ${b.tableNumber || getTableNumber(tables, b.tableId)}`, currency(b.total), b.mode, <StatusBadge key="s" status={b.refunded ? 'Refunded' : b.paid ? 'Paid' : 'Due'} />,
               <span key="actions" className="flex gap-3">
                 <button type="button" onClick={() => printBill(b)} className="inline-flex items-center gap-1 text-xs font-semibold text-orange-700"><Printer size={14} /> Reprint</button>
                 {b.paid && !b.refunded && <button type="button" onClick={() => refund(b)} className="text-xs font-semibold text-red-600">Refund</button>}
@@ -231,11 +232,11 @@ const BillingModule = () => {
 
       {tab === 'shift' && (
         <div className="max-w-md space-y-3">
-          <SummaryTile label="Cash collected" value={inr(cash)} tone="green" />
-          <SummaryTile label="UPI / Card collected" value={inr(digital)} tone="blue" />
-          <SummaryTile label="Total due (udhaar)" value={inr(due)} tone="amber" />
-          <input type="number" value={counted} onChange={(e) => setCounted(e.target.value)} placeholder="Cash counted in drawer (₹)" className="w-full rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm" />
-          {counted !== '' && <p className={`text-sm font-semibold ${Math.round(Number(counted) - cash) === 0 ? 'text-green-700' : 'text-red-600'}`}>Difference: {inr(Number(counted) - cash)} {Math.round(Number(counted) - cash) === 0 ? '(matched)' : '(mismatch)'}</p>}
+          <SummaryTile label="Cash collected" value={currency(cash)} tone="green" />
+          <SummaryTile label="UPI / Card collected" value={currency(digital)} tone="blue" />
+          <SummaryTile label="Total due (udhaar)" value={currency(due)} tone="amber" />
+          <input type="number" value={counted} onChange={(e) => setCounted(e.target.value)} placeholder="Cash counted in drawer (NPR)" className="w-full rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm" />
+          {counted !== '' && <p className={`text-sm font-semibold ${Math.round(Number(counted) - cash) === 0 ? 'text-green-700' : 'text-red-600'}`}>Difference: {currency(Number(counted) - cash)} {Math.round(Number(counted) - cash) === 0 ? '(matched)' : '(mismatch)'}</p>}
         </div>
       )}
     </section>

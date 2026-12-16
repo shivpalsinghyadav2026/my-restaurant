@@ -1,6 +1,6 @@
 import { AlertTriangle, BellRing, CircleDollarSign, ClipboardList, Receipt, TableProperties } from 'lucide-react';
 import MetricCard from '../../components/admin/MetricCard';
-import { inr, usePos } from '../../store/PosStore';
+import { currency, getTableNumber, usePos } from '../../store/PosStore';
 
 const DashboardPage = ({ user, managerPermissions }) => {
   const { todayBills, open, late, tables, billRequests, topItem, outOfStock } = usePos();
@@ -15,16 +15,16 @@ const DashboardPage = ({ user, managerPermissions }) => {
   ];
 
   const metrics = [
-    showSales && { label: "Today's sales", value: inr(sales), note: `${todayBills.length} bills today`, Icon: CircleDollarSign, tone: 'green' },
-    showSales && { label: "Today's profit", value: inr(profit), note: 'Estimated 28% margin', Icon: CircleDollarSign, tone: 'orange' },
+    showSales && { label: "Today's sales", value: currency(sales), note: `${todayBills.length} bills today`, Icon: CircleDollarSign, tone: 'green' },
+    showSales && { label: "Today's profit", value: currency(profit), note: 'Estimated 28% margin', Icon: CircleDollarSign, tone: 'orange' },
     { label: 'Open orders', value: open.length, note: `${late.length} running late`, Icon: ClipboardList, tone: 'blue' },
     { label: 'Tables busy', value: `${busy} / ${tables.length}`, note: 'Live table status', Icon: TableProperties, tone: 'orange' },
     (owner || user.role === 'cashier') && { label: 'Bill requests', value: billRequests.length, note: 'Waiting for cashier', Icon: Receipt, tone: 'amber' },
   ].filter(Boolean);
 
   const alerts = [
-    ...late.map((o) => `Kitchen late order: ${o.id} (Table ${o.tableId})`),
-    ...billRequests.map((o) => `Bill requested: Table ${o.tableId}`),
+    ...late.map((o) => `Kitchen late order: ${o.id} (Table ${o.tableNumber || getTableNumber(tables, o.tableId)})`),
+    ...billRequests.map((o) => `Bill requested: Table ${o.tableNumber || getTableNumber(tables, o.tableId)}`),
     ...outOfStock.map((n) => `Out of stock: ${n}`),
   ];
 

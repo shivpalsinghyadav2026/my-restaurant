@@ -1126,7 +1126,7 @@ function Panel({ onLogout }) {
                   )
                   .map((p) => (
                     <option key={p.id} value={p.name}>
-                      {p.name} — ₹{p.price} / {p.validity} days
+                      {p.name} — NPR {p.price} / {p.validity} days
                     </option>
                   ))}
               </select>
@@ -1243,7 +1243,7 @@ function Panel({ onLogout }) {
             </label>
 
             <label>
-              Price (₹) *
+              Price (NPR) *
               <input
                 type="number"
                 min="0"
@@ -1478,7 +1478,7 @@ function Panel({ onLogout }) {
                   <h2>{p.name}</h2>
 
                   <div className="sa-plan-price">
-                    ₹{p.price}
+                    NPR {p.price}
                     <small> / {p.validity} days</small>
                   </div>
 
@@ -1555,7 +1555,7 @@ function Panel({ onLogout }) {
                   <tr key={r.id}>
                     <td>{r.name}</td>
                     <td>{r.plan || "—"}</td>
-                    <td>₹{getPlanPrice(r.plan)}</td>
+                    <td>NPR {getPlanPrice(r.plan)}</td>
                     <td>
                       <span className={
                         "sa-payment-status " +
@@ -1647,7 +1647,7 @@ function Panel({ onLogout }) {
                   <div key={payment._id}>
                     <small>{payment.invoiceNo || "Payment"}</small>
                     <b>
-                      ₹{payment.total} · {payment.mode || "—"}
+                      NPR {payment.total} · {payment.mode || "—"}
                       {payment.reference ? ` · ${payment.reference}` : ""}
                     </b>
                   </div>

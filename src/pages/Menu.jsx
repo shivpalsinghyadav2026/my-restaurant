@@ -2,25 +2,25 @@ const items = [
   {
     name: 'Grilled Sandwich',
     category: 'Freshly made',
-    price: 'Rs. 129',
+    price: 'NPR 129',
     image: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=900&auto=format&fit=crop',
   },
   {
     name: 'Garden Pizza',
     category: 'Oven baked',
-    price: 'Rs. 249',
+    price: 'NPR 249',
     image: 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=900&auto=format&fit=crop',
   },
   {
     name: 'House Biryani',
     category: 'Guest favourite',
-    price: 'Rs. 229',
+    price: 'NPR 229',
     image: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=900&auto=format&fit=crop',
   },
   {
     name: 'Classic Burger',
     category: 'Made to order',
-    price: 'Rs. 179',
+    price: 'NPR 179',
     image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=900&auto=format&fit=crop',
   },
 ];

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { FieldError, RequiredMark, SectionHeading, SummaryTile } from '../shared/AdminModulePrimitives';
 import { confirmAction } from '../../services/confirmation';
+import { currency } from '../../store/PosStore';
 
 const managerAccess = [
   { id: 'orders', label: 'Orders & KOT', detail: 'View and manage order flow' },
@@ -271,7 +272,7 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
                 ['email', 'Email address', 'email', true],
                 ['address', 'Home address', 'text', true],
                 ['joiningDate', 'Joining date', 'date', true],
-                ['salary', 'Monthly salary (₹)', 'number', true],
+                ['salary', 'Monthly salary (NPR)', 'number', true],
               ].map(([key, label, type, required]) => (
                 <label key={key} className="text-xs font-semibold text-stone-500">
                   {label}{required && <RequiredMark />}
@@ -326,7 +327,7 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
                   <p className="flex items-center gap-2"><Phone size={14} /> {member.phone}</p>
                   <p className="flex items-center gap-2"><Mail size={14} /> {member.email || 'No email'}</p>
                   <p className="flex items-center gap-2"><CalendarDays size={14} /> Joined {member.joiningDate || '—'}</p>
-                  <p className="flex items-center gap-2"><Briefcase size={14} /> ₹{Number(member.salary || 0).toLocaleString('en-IN')} / month</p>
+                  <p className="flex items-center gap-2"><Briefcase size={14} /> {currency(Number(member.salary || 0))} / month</p>
                 </div>
 
                 {expanded && (

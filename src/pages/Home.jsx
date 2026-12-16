@@ -6,19 +6,19 @@ const favourites = [
   {
     name: 'Garden Pizza',
     detail: 'Crisp base, garden vegetables, and our house-made sauce.',
-    price: 'Rs. 249',
+    price: 'NPR 249',
     image: 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=900&auto=format&fit=crop',
   },
   {
     name: 'Classic Burger',
     detail: 'A juicy, made-to-order classic with all the good stuff.',
-    price: 'Rs. 179',
+    price: 'NPR 179',
     image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=900&auto=format&fit=crop',
   },
   {
     name: 'House Biryani',
     detail: 'Fragrant spices, slow-cooked rice, and a little extra love.',
-    price: 'Rs. 229',
+    price: 'NPR 229',
     image: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=900&auto=format&fit=crop',
   },
 ];
