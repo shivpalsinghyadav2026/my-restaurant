@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CreditCard, Printer, RefreshCw, RotateCcw } from 'lucide-react';
 import { RequiredMark, SectionHeading, StatusBadge } from '../shared/AdminModulePrimitives';
-import { errorMessage } from '../../services/api';
+import api, { errorMessage } from '../../services/api';
 import { confirmAction } from '../../services/confirmation';
 import {
   getOrderHistory,
@@ -10,7 +10,7 @@ import {
   recordRefund,
 } from '../../services/orderApi';
 
-const METHODS = ['Cash', 'UPI', 'Card', 'Other'];
+const METHODS = ['Cash', 'UPI', 'Card', 'Other', 'Credit / Due'];
 const MONEY = (value) => `NPR ${Number(value || 0).toFixed(2)}`;
 const balanceOf = (order) => Math.max(
   0,
@@ -51,6 +51,9 @@ const BillingModule = ({ user }) => {
   const [refundReason, setRefundReason] = useState('');
   const [history, setHistory] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [restaurantName, setRestaurantName] = useState('');
+  const [creditCustomers, setCreditCustomers] = useState([]);
+  const [creditCustomerId, setCreditCustomerId] = useState('');
   const paymentAttempt = useRef(null);
   const refundAttempt = useRef(null);
   const isOwner = user?.role === 'owner';
@@ -72,6 +75,18 @@ const BillingModule = ({ user }) => {
   }, []);
 
   useEffect(() => { loadOrders(page, true); }, [loadOrders, page]);
+  useEffect(() => {
+    let active = true;
+    api.get('/auth/profile')
+      .then(({ data }) => {
+        if (active) setRestaurantName(data.restaurant?.restaurantName || '');
+      })
+      .catch(() => {});
+    api.get('/ledger/customers', { params: { limit: 100 } })
+      .then(({ data }) => { if (active) setCreditCustomers(data.customers || []); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const selectedOrder = orders.find((order) => order._id === selectedId) || null;
   const visibleOrders = useMemo(() => orders.filter((order) => {
@@ -121,6 +136,31 @@ const BillingModule = ({ user }) => {
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > balanceOf(selectedOrder)) {
       setError(`Enter an amount greater than zero and no more than the remaining balance (${MONEY(balanceOf(selectedOrder))}).`);
+      return;
+    }
+    if (method === 'Credit / Due') {
+      if (!creditCustomerId) {
+        setError('Select a credit customer.');
+        return;
+      }
+      setSubmitting(true);
+      setError('');
+      setNotice('');
+      try {
+        await api.post('/ledger/credit-sale', {
+          customerId: creditCustomerId,
+          orderId: selectedOrder._id,
+          amount: numericAmount,
+          allowOverLimit: isOwner,
+        });
+        setCreditCustomerId('');
+        setNotice('Credit sale recorded in the customer ledger.');
+        await loadOrders(page);
+      } catch (err) {
+        setError(errorMessage(err));
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -201,8 +241,8 @@ const BillingModule = ({ user }) => {
       </tr>
     `).join('');
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(order.orderNumber)}</title>
-      <style>@page{size:80mm auto;margin:0}body{font:12px monospace;margin:0;color:#111}.receipt{width:80mm;padding:6mm;box-sizing:border-box}table{width:100%;border-collapse:collapse}td{padding:5px 0;vertical-align:top}td:last-child{text-align:right}small{display:block;color:#666}.rule{border-top:1px dashed #333;margin:9px 0}.total{font-weight:bold;font-size:15px}</style>
-      </head><body><main class="receipt"><h2>Restaurant receipt</h2><p>${escapeHtml(order.orderNumber)} · ${escapeHtml(order.orderType === 'takeaway' ? 'Takeaway' : `Table ${order.tableNumber || ''}`)}</p><p>${escapeHtml(new Date(order.createdAt).toLocaleString())}</p><div class="rule"></div><table>${rows}</table><div class="rule"></div><table>
+      <style>@page{size:80mm auto;margin:0}body{font:12px monospace;margin:0;color:#111}.receipt{width:80mm;padding:6mm;box-sizing:border-box}.brand{text-align:center;font:bold 18px monospace}.brand-sub{text-align:center;font-size:10px}.receipt-meta{text-align:center}table{width:100%;border-collapse:collapse}td{padding:5px 0;vertical-align:top}td:last-child{text-align:right}small{display:block;color:#666}.rule{border-top:1px dashed #333;margin:9px 0}.total{font-weight:bold;font-size:15px}</style>
+        </head><body><main class="receipt"><div class="brand">${escapeHtml(restaurantName || 'Restaurant')}</div><div class="brand-sub">TAX INVOICE / RECEIPT</div><p class="receipt-meta">${escapeHtml(order.orderNumber)} · ${escapeHtml(order.orderType === 'takeaway' ? 'Takeaway' : `Table ${order.tableNumber || ''}`)}<br>${escapeHtml(new Date(order.createdAt).toLocaleString())}</p><div class="rule"></div><table>${rows}</table><div class="rule"></div><table>
       <tr><td>Subtotal</td><td>${MONEY(order.subtotal)}</td></tr>
       <tr><td>Discount</td><td>−${MONEY(order.discountAmount)}</td></tr>
       <tr><td>Tax (${Number(order.taxRate).toFixed(2)}%)</td><td>${MONEY(order.taxAmount)}</td></tr>
@@ -313,6 +353,14 @@ const BillingModule = ({ user }) => {
                       </select>
                     </label>
                   </div>
+                  {method === 'Credit / Due' && (
+                    <label className="block text-xs font-semibold text-stone-600">Credit customer<RequiredMark />
+                      <select required value={creditCustomerId} onChange={(event) => setCreditCustomerId(event.target.value)} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2.5 text-sm font-normal">
+                        <option value="">Select customer</option>
+                        {creditCustomers.map((customer) => <option key={customer._id} value={customer._id}>{customer.name} · {customer.phone}</option>)}
+                      </select>
+                    </label>
+                  )}
                   <label className="block text-xs font-semibold text-stone-600">Reference (optional)
                     <input maxLength={200} value={reference} onChange={(event) => setReference(event.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2.5 text-sm font-normal" />
                   </label>
