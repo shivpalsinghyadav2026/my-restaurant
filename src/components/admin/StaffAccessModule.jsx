@@ -13,7 +13,7 @@ import {
   Trash2,
   UserRound,
 } from 'lucide-react';
-import { DemoNotice, FieldError, RequiredMark, SectionHeading, SummaryTile } from '../shared/AdminModulePrimitives';
+import { FieldError, RequiredMark, SectionHeading, SummaryTile } from '../shared/AdminModulePrimitives';
 import { confirmAction } from '../../services/confirmation';
 import { currency } from '../../store/PosStore';
 import api, { errorMessage } from '../../services/api';
@@ -30,7 +30,30 @@ const managerAccess = [
   { id: 'reports', label: 'Reports', detail: 'Review business summaries' },
 ];
 
-const roleOptions = ['Manager · Sub Admin', 'Cashier', 'Waiter', 'Chef'];
+const roleOptions = ['Manager', 'Cashier', 'Waiter', 'Kitchen'];
+const roleApiValue = (role) => role === 'Manager' ? 'manager' : role.toLowerCase();
+const displayRole = (role) => ({
+  manager: 'Manager',
+  cashier: 'Cashier',
+  waiter: 'Waiter',
+  kitchen: 'Kitchen',
+  'Manager · Sub Admin': 'Manager',
+  Chef: 'Kitchen',
+}[role] || role);
+const normalizeStaff = (staff) => ({
+  id: staff.id || staff._id,
+  name: staff.fullName || staff.name,
+  role: displayRole(staff.role),
+  employeeId: staff.employeeId,
+  phone: staff.phone || staff.loginId,
+  email: staff.email || '',
+  address: staff.homeAddress || staff.address || '',
+  joiningDate: staff.joiningDate ? String(staff.joiningDate).slice(0, 10) : '',
+  salary: staff.monthlySalary ?? staff.salary ?? '',
+  shift: staff.shift || 'Morning',
+  attendance: staff.attendance || 'Present',
+  status: staff.status || 'Active',
+});
 const emptyStaff = {
   name: '',
   role: 'Waiter',
@@ -45,74 +68,17 @@ const emptyStaff = {
   status: 'Active',
 };
 
-const initialTeam = [
-  {
-    id: 1,
-    name: 'Aarav Sharma',
-    role: 'Manager · Sub Admin',
-    employeeId: 'KOP-001',
-    phone: '+91 98111 00001',
-    email: 'aarav@koppee.com',
-    address: 'Rajouri Garden, New Delhi',
-    joiningDate: '2024-01-15',
-    salary: '42000',
-    shift: 'Morning',
-    attendance: 'Present',
-    status: 'Active',
-  },
-  {
-    id: 2,
-    name: 'Priya Verma',
-    role: 'Cashier',
-    employeeId: 'KOP-002',
-    phone: '+91 98111 00002',
-    email: 'priya@koppee.com',
-    address: 'Janakpuri, New Delhi',
-    joiningDate: '2024-03-10',
-    salary: '26000',
-    shift: 'Morning',
-    attendance: 'Present',
-    status: 'Active',
-  },
-  {
-    id: 3,
-    name: 'Kabir Singh',
-    role: 'Waiter',
-    employeeId: 'KOP-003',
-    phone: '+91 98111 00003',
-    email: 'kabir@koppee.com',
-    address: 'Dwarka, New Delhi',
-    joiningDate: '2024-05-22',
-    salary: '22000',
-    shift: 'Evening',
-    attendance: 'Present',
-    status: 'Active',
-  },
-  {
-    id: 4,
-    name: 'Neha Kapoor',
-    role: 'Chef',
-    employeeId: 'KOP-004',
-    phone: '+91 98111 00004',
-    email: 'neha@koppee.com',
-    address: 'Karol Bagh, New Delhi',
-    joiningDate: '2023-11-08',
-    salary: '34000',
-    shift: 'Morning',
-    attendance: 'On leave',
-    status: 'Active',
-  },
-];
-
 const roleStyle = {
   'Manager · Sub Admin': 'bg-violet-50 text-violet-700',
+  Manager: 'bg-violet-50 text-violet-700',
   Cashier: 'bg-blue-50 text-blue-700',
   Waiter: 'bg-amber-50 text-amber-700',
   Chef: 'bg-orange-50 text-orange-700',
+  Kitchen: 'bg-orange-50 text-orange-700',
 };
 
 const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsChange }) => {
-  const [teamMembers, setTeamMembers] = useState(initialTeam);
+  const [teamMembers, setTeamMembers] = useState([]);
   const [form, setForm] = useState(emptyStaff);
   const [editingId, setEditingId] = useState(null);
   const [showForm, setShowForm] = useState(false);
@@ -123,6 +89,21 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
   const [managers, setManagers] = useState([]);
   const [managerLoading, setManagerLoading] = useState(isOwner);
   const [savingManagerId, setSavingManagerId] = useState('');
+  const [loadingStaff, setLoadingStaff] = useState(isOwner);
+  const [credentials, setCredentials] = useState(null);
+
+  useEffect(() => {
+    if (!isOwner) return undefined;
+    let active = true;
+    api.get('/staff')
+      .then(({ data }) => {
+        if (!data.success || !Array.isArray(data.staff)) throw new Error(data.message || 'Staff could not be loaded.');
+        if (active) setTeamMembers(data.staff.map(normalizeStaff));
+      })
+      .catch((err) => { if (active) setError(errorMessage(err)); })
+      .finally(() => { if (active) setLoadingStaff(false); });
+    return () => { active = false; };
+  }, [isOwner]);
 
   const updatePermission = (permissionId, enabled) => {
     onManagerPermissionsChange((current) => ({ ...current, [permissionId]: enabled }));
@@ -163,7 +144,7 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
     }
   };
 
-  const save = () => {
+  const save = async () => {
     if (
       !form.name.trim()
       || !form.employeeId.trim()
@@ -180,28 +161,55 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
       setError('Please complete all required fields.');
       return;
     }
-    const cleanForm = {
-      ...form,
+    const payload = {
+      fullName: form.name.trim(),
       employeeId: form.employeeId.trim(),
-      salary: Number(form.salary),
+      phone: form.phone,
+      email: form.email,
+      homeAddress: form.address,
+      joiningDate: form.joiningDate,
+      monthlySalary: Number(form.salary),
+      role: roleApiValue(displayRole(form.role)),
+      shift: form.shift,
+      attendance: form.attendance,
+      status: form.status,
     };
-    if (editingId !== null) {
-      setTeamMembers((current) => current.map((member) => (
-        member.id === editingId ? { ...member, ...cleanForm } : member
-      )));
-    } else {
-      setTeamMembers((current) => [...current, { id: Date.now(), ...cleanForm }]);
-    }
-    setForm(emptyStaff);
-    setEditingId(null);
-    setShowForm(false);
     setError('');
+    try {
+      if (editingId !== null) {
+        const { data } = await api.put(`/staff/${editingId}`, payload);
+        if (!data.success) throw new Error(data.message || 'Staff update failed.');
+        setTeamMembers((current) => current.map((member) => (member.id === editingId ? normalizeStaff(data.staff) : member)));
+      } else {
+        const { data } = await api.post('/staff', payload);
+        if (!data.success) throw new Error(data.message || 'Staff creation failed.');
+        setTeamMembers((current) => [normalizeStaff(data.staff), ...current]);
+        setCredentials({ loginId: data.staff.loginId || data.staff.phone, password: data.generatedPassword });
+      }
+      setForm(emptyStaff);
+      setEditingId(null);
+      setShowForm(false);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
   };
 
   const edit = (member) => {
     setError('');
     setEditingId(member.id);
-    setForm({ ...member });
+    setForm({
+      name: member.name,
+      role: member.role,
+      employeeId: member.employeeId,
+      phone: member.phone,
+      email: member.email,
+      address: member.address,
+      joiningDate: member.joiningDate,
+      salary: member.salary,
+      shift: member.shift,
+      attendance: member.attendance,
+      status: member.status,
+    });
     setShowForm(true);
     setExpandedId(member.id);
   };
@@ -211,9 +219,11 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
       title: 'Staff member delete karein?',
       confirmLabel: 'Delete',
     });
-    if (confirmed) {
+    if (!confirmed) return;
+    try {
+      await api.delete(`/staff/${member.id}`);
       setTeamMembers((current) => current.filter((entry) => entry.id !== member.id));
-    }
+    } catch (err) { setError(errorMessage(err)); }
   };
 
   const filtered = useMemo(() => teamMembers.filter((member) => {
@@ -230,7 +240,6 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
         title="Staff & access"
         description={isOwner ? 'Control backend Manager discount access and review the separate staff demo directory.' : 'Team directory · backend role access is enforced by account permissions.'}
       />
-      <DemoNotice message="Staff directory, attendance and salary entries below are legacy demo data; the backend currently has no staff-directory CRUD API. They are separate from authenticated User accounts." />
       {error && !showForm && (
         <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
       )}
@@ -376,6 +385,9 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
                 </label>
               ))}
             </div>
+            {editingId !== null && (
+              <p className="mt-3 text-xs text-stone-600">Changing the phone number will also change this staff member's login ID.</p>
+            )}
             <FieldError message={error} />
             <div className="mt-4 flex flex-wrap gap-2">
               <button type="button" onClick={save} className="rounded-xl bg-[#17110d] px-5 py-2.5 text-sm font-semibold text-white">{editingId !== null ? 'Update staff' : 'Add staff'}</button>
@@ -384,6 +396,7 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
           </div>
         )}
 
+        {loadingStaff && <p role="status" className="mt-5 text-sm text-stone-500">Loading staff...</p>}
         <div className="mt-5 grid gap-4 lg:grid-cols-2">
           {filtered.map((member) => {
             const expanded = expandedId === member.id;
@@ -424,6 +437,19 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
                   {isOwner && (
                     <div className="flex gap-2">
                       <button type="button" aria-label={`Edit ${member.name}`} onClick={() => edit(member)} className="rounded-lg border border-stone-200 bg-white p-2 text-blue-700"><Pencil size={14} /></button>
+                      <button type="button" onClick={async () => {
+                        try {
+                          const { data } = await api.post(`/staff/${member.id}/reset-password`);
+                          setCredentials({ loginId: data.staff.loginId || data.staff.phone, password: data.generatedPassword });
+                        } catch (err) { setError(errorMessage(err)); }
+                      }} className="rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-orange-700">Reset password</button>
+                      <button type="button" onClick={async () => {
+                        const status = member.status === 'Active' ? 'Inactive' : 'Active';
+                        try {
+                          const { data } = await api.patch(`/staff/${member.id}/status`, { status });
+                          setTeamMembers((current) => current.map((entry) => (entry.id === member.id ? normalizeStaff(data.staff) : entry)));
+                        } catch (err) { setError(errorMessage(err)); }
+                      }} className="rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold text-stone-700">{member.status === 'Active' ? 'Deactivate' : 'Activate'}</button>
                       <button type="button" aria-label={`Delete ${member.name}`} onClick={() => remove(member)} className="rounded-lg border border-red-200 bg-white p-2 text-red-600"><Trash2 size={14} /></button>
                     </div>
                   )}
@@ -440,6 +466,22 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
           </div>
         )}
       </div>
+      {credentials && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center bg-stone-950/60 p-4" role="dialog" aria-modal="true">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <h3 className="text-xl font-semibold text-stone-900">Staff credentials</h3>
+            <div className="mt-5 space-y-3 rounded-xl bg-stone-50 p-4 text-sm">
+              <p><span className="font-semibold">Login ID:</span> {credentials.loginId}</p>
+              <p><span className="font-semibold">Password:</span> {credentials.password}</p>
+            </div>
+            <p className="mt-4 text-sm text-red-700">This password is shown only once. Share it with the staff member.</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => navigator.clipboard?.writeText(`Login ID: ${credentials.loginId}\nPassword: ${credentials.password}`)} className="rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold">Copy</button>
+              <button type="button" onClick={() => setCredentials(null)} className="rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

@@ -43,6 +43,7 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
 
     try {
       const { data } = await api.post('/auth/login', {
+        loginId: phone.replace(/\D/g, ''),
         username: phone.trim(),
         password,
       });
@@ -115,7 +116,7 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
           <form onSubmit={handleLogin} className="space-y-5">
             <div>
               <label htmlFor="staff-phone" className="mb-2 block text-sm font-semibold text-stone-700">
-                Login ID
+                Mobile number
               </label>
               <div className="login-field">
                 <Phone size={18} className="login-field-icon" />
@@ -123,7 +124,7 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
                   id="staff-phone"
                   type="text"
                   autoComplete="username"
-                  placeholder="Enter your login ID"
+                  placeholder="Enter your mobile number"
                   value={phone}
                   onChange={(event) => setPhone(event.target.value)}
                   disabled={loading}

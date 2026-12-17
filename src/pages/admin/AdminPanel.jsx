@@ -48,6 +48,14 @@ const AdminPanel = ({
   });
 
   useEffect(() => {
+    if (user?.mustChangePassword) {
+      setPasswordError('');
+      setPasswordSuccess('');
+      setPasswordOpen(true);
+    }
+  }, [user?.id, user?.mustChangePassword]);
+
+  useEffect(() => {
     if (!user?.id) return undefined;
 
     let active = true;
@@ -228,7 +236,7 @@ const AdminPanel = ({
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-stone-950/60 p-4 backdrop-blur-sm"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !passwordSaving) {
+            if (event.target === event.currentTarget && !passwordSaving && !user?.mustChangePassword) {
               setPasswordOpen(false);
             }
           }}
@@ -250,7 +258,7 @@ const AdminPanel = ({
               <button
                 type="button"
                 aria-label="Close"
-                disabled={passwordSaving}
+                disabled={passwordSaving || user?.mustChangePassword}
                 onClick={() => setPasswordOpen(false)}
                 className="rounded-full p-2 text-stone-500 hover:bg-stone-100"
               >
@@ -312,9 +320,9 @@ const AdminPanel = ({
             <div className="mt-6 flex justify-end gap-3">
               <button
                 type="button"
-                disabled={passwordSaving}
+                disabled={passwordSaving || user?.mustChangePassword}
                 onClick={() => setPasswordOpen(false)}
-                className="rounded-xl border border-stone-300 px-5 py-2.5 text-sm font-semibold text-stone-700"
+                className="rounded-xl border border-stone-300 px-5 py-2.5 text-sm font-semibold text-stone-700 disabled:opacity-50"
               >
                 Cancel
               </button>
