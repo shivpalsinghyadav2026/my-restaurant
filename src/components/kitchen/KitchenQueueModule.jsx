@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Flame, Printer, RefreshCw } from 'lucide-react';
 import { SectionHeading, StatusBadge } from '../shared/AdminModulePrimitives';
@@ -14,6 +15,7 @@ const STATUSES = ['Pending', 'Preparing', 'Ready', 'Cancelled'];
 
 const KitchenQueueModule = ({ user }) => {
   const { now } = usePos();
+
   const [tickets, setTickets] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
@@ -22,18 +24,26 @@ const KitchenQueueModule = ({ user }) => {
   const [savingId, setSavingId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
   const canUpdate = ['owner', 'manager', 'kitchen'].includes(user?.role);
   const canReissue = ['owner', 'manager', 'waiter', 'kitchen'].includes(user?.role);
 
   const loadTickets = useCallback(async (silent = false, requestedPage = page) => {
-    if (!silent) setLoading(true);
+    if (!silent) {
+      setLoading(true);
+    }
+
     try {
       const result = await listKitchenTickets({
         ...(statusFilter ? { status: statusFilter } : {}),
         page: requestedPage,
         limit: 25,
       });
-      if (!Array.isArray(result.tickets)) throw new Error('The KOT response did not include a ticket list.');
+
+      if (!Array.isArray(result.tickets)) {
+        throw new Error('The KOT response did not include a ticket list.');
+      }
+
       setTickets(result.tickets);
       setPage(result.page || requestedPage);
       setTotal(result.total || 0);
@@ -41,13 +51,22 @@ const KitchenQueueModule = ({ user }) => {
     } catch (err) {
       setError(errorMessage(err));
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, [statusFilter, page]);
 
+  // Initial loading + automatic refresh
   useEffect(() => {
-    loadTickets(true);
-    const timer = window.setInterval(() => loadTickets(true), 30000);
+    // IMPORTANT: First request must not be silent.
+    // Otherwise loading remains true permanently.
+    loadTickets(false);
+
+    const timer = window.setInterval(() => {
+      loadTickets(true);
+    }, 30000);
+
     return () => window.clearInterval(timer);
   }, [loadTickets]);
 
@@ -55,9 +74,12 @@ const KitchenQueueModule = ({ user }) => {
     setSavingId(ticket._id);
     setError('');
     setNotice('');
+
     try {
       await updateKitchenTicketStatus(ticket._id, { status });
+
       setNotice(`${ticket.ticketNumber} moved to ${status}.`);
+
       await loadTickets(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -68,19 +90,29 @@ const KitchenQueueModule = ({ user }) => {
 
   const printTicket = (ticket) => {
     const popup = window.open('', '_blank', 'width=380,height=600');
+
     if (!popup) {
       setError('Allow pop-ups to print the kitchen ticket.');
       return;
     }
+
     const lines = [
       `KOT ${ticket.ticketNumber}`,
       `Order ${ticket.orderNumber} · Revision ${ticket.revision}`,
       new Date(ticket.createdAt).toLocaleString(),
       '------------------------------',
-      ...ticket.items.map((item) => `${item.quantity} x ${item.name}${item.note ? ` — ${item.note}` : ''}`),
+      ...ticket.items.map(
+        (item) =>
+          `${item.quantity} x ${item.name}${item.note ? ` — ${item.note}` : ''}`
+      ),
     ];
+
     const safeText = lines.join('\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;');
-    popup.document.write(`<pre style="font:14px monospace;white-space:pre-wrap">${safeText}</pre>`);
+
+    popup.document.write(
+      `<pre style="font:14px monospace;white-space:pre-wrap">${safeText}</pre>`
+    );
+
     popup.document.close();
     popup.print();
   };
@@ -90,15 +122,26 @@ const KitchenQueueModule = ({ user }) => {
       title: 'Reissue KOT?',
       confirmLabel: 'Reissue and print',
     });
+
     if (!confirmed) return;
+
     setSavingId(ticket._id);
     setError('');
     setNotice('');
+
     try {
-      const result = await reissueKitchenTicket(ticket._id, 'Reissued from the Kitchen queue.');
+      const result = await reissueKitchenTicket(
+        ticket._id,
+        'Reissued from the Kitchen queue.'
+      );
+
       setNotice(`${ticket.ticketNumber} reissued. The ticket history was updated.`);
+
       await loadTickets(true);
-      printTicket(result.ticket);
+
+      if (result.ticket) {
+        printTicket(result.ticket);
+      }
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -106,78 +149,183 @@ const KitchenQueueModule = ({ user }) => {
     }
   };
 
-  const ageInMinutes = (ticket) => Math.max(0, Math.floor((now - new Date(ticket.createdAt).getTime()) / 60000));
+  const ageInMinutes = (ticket) =>
+    Math.max(0, Math.floor((now - new Date(ticket.createdAt).getTime()) / 60000));
 
   return (
     <section>
-      <SectionHeading title="Kitchen queue" description="Confirmed orders only. Ticket status updates are synchronized with the order." />
+      <SectionHeading
+        title="Kitchen queue"
+        description="Confirmed orders only. Ticket status updates are synchronized with the order."
+      />
+
       <div className="mb-5 inline-flex rounded-full border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-800">
         Live KOTs · refreshes every 30 seconds
       </div>
-      {notice && <p role="status" className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
-      {error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+
+      {notice && (
+        <p
+          role="status"
+          className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"
+        >
+          {notice}
+        </p>
+      )}
+
+      {error && (
+        <p
+          role="alert"
+          className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {error}
+        </p>
+      )}
 
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <select value={statusFilter} onChange={(event) => { setLoading(true); setStatusFilter(event.target.value); setPage(1); }} className="rounded-lg border bg-white px-3 py-2 text-sm">
+        <select
+          value={statusFilter}
+          onChange={(event) => {
+            setLoading(true);
+            setStatusFilter(event.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border bg-white px-3 py-2 text-sm"
+        >
           <option value="">All ticket statuses</option>
-          {STATUSES.map((status) => <option key={status}>{status}</option>)}
+          {STATUSES.map((status) => (
+            <option key={status}>{status}</option>
+          ))}
         </select>
-        <button type="button" onClick={() => loadTickets()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50">
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh queue
+
+        <button
+          type="button"
+          onClick={() => loadTickets(false)}
+          disabled={loading}
+          className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          Refresh queue
         </button>
       </div>
 
       {loading ? (
-        <p role="status" className="rounded-xl border bg-white p-8 text-center text-sm text-stone-500">Loading kitchen tickets...</p>
+        <p
+          role="status"
+          className="rounded-xl border bg-white p-8 text-center text-sm text-stone-500"
+        >
+          Loading kitchen tickets...
+        </p>
       ) : tickets.length === 0 ? (
-        <p className="rounded-xl border border-dashed bg-white p-8 text-center text-sm text-stone-500">No kitchen tickets match this status.</p>
+        <p className="rounded-xl border border-dashed bg-white p-8 text-center text-sm text-stone-500">
+          No kitchen tickets match this status.
+        </p>
       ) : (
         <div className="grid gap-5 lg:grid-cols-3">
           {['Pending', 'Preparing', 'Ready'].map((status) => {
-            const columnTickets = tickets.filter((ticket) => ticket.status === status);
+            const columnTickets = tickets.filter(
+              (ticket) => ticket.status === status
+            );
+
             return (
               <div key={status}>
                 <h3 className="mb-3 flex items-center justify-between text-sm font-semibold uppercase text-stone-500">
-                  {status === 'Pending' ? 'Pending' : status === 'Preparing' ? 'Cooking' : 'Ready'}
-                  <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs">{columnTickets.length}</span>
+                  {status === 'Pending'
+                    ? 'Pending'
+                    : status === 'Preparing'
+                      ? 'Cooking'
+                      : 'Ready'}
+
+                  <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs">
+                    {columnTickets.length}
+                  </span>
                 </h3>
+
                 <div className="space-y-3">
                   {columnTickets.map((ticket) => {
                     const minutes = ageInMinutes(ticket);
-                    const border = status === 'Ready'
-                      ? 'border-green-300'
-                      : minutes >= 10 ? 'border-red-400 bg-red-50' : minutes >= 5 ? 'border-amber-300 bg-amber-50' : 'border-stone-200';
+
+                    const border =
+                      status === 'Ready'
+                        ? 'border-green-300'
+                        : minutes >= 10
+                          ? 'border-red-400 bg-red-50'
+                          : minutes >= 5
+                            ? 'border-amber-300 bg-amber-50'
+                            : 'border-stone-200';
+
                     return (
-                      <article key={ticket._id} className={`rounded-2xl border-2 bg-white p-4 ${border}`}>
+                      <article
+                        key={ticket._id}
+                        className={`rounded-2xl border-2 bg-white p-4 ${border}`}
+                      >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <p className="text-xs font-semibold text-orange-700">{ticket.ticketNumber} · {ticket.orderNumber}</p>
-                            <p className="mt-1 text-xs text-stone-500">{minutes} min · Revision {ticket.revision}</p>
+                            <p className="text-xs font-semibold text-orange-700">
+                              {ticket.ticketNumber} · {ticket.orderNumber}
+                            </p>
+
+                            <p className="mt-1 text-xs text-stone-500">
+                              {minutes} min · Revision {ticket.revision}
+                            </p>
                           </div>
+
                           <StatusBadge status={ticket.status} />
                         </div>
+
                         <ul className="mt-3 space-y-2 text-sm">
                           {ticket.items.map((item) => (
-                            <li key={item._id || `${item.menuItemId}-${item.name}`} className="border-t border-stone-100 pt-2">
-                              <span className="font-semibold">{item.quantity} × </span>{item.name}
-                              {item.note && <span className="block pl-5 text-xs text-stone-500">Note: {item.note}</span>}
+                            <li
+                              key={item._id || `${item.menuItemId}-${item.name}`}
+                              className="border-t border-stone-100 pt-2"
+                            >
+                              <span className="font-semibold">
+                                {item.quantity} ×{' '}
+                              </span>
+                              {item.name}
+
+                              {item.note && (
+                                <span className="block pl-5 text-xs text-stone-500">
+                                  Note: {item.note}
+                                </span>
+                              )}
                             </li>
                           ))}
                         </ul>
+
                         <div className="mt-3 flex flex-wrap gap-2">
                           {canUpdate && status === 'Pending' && (
-                            <button type="button" disabled={savingId === ticket._id} onClick={() => updateStatus(ticket, 'Preparing')} className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-stone-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
-                              <Flame size={14} /> Start cooking
+                            <button
+                              type="button"
+                              disabled={savingId === ticket._id}
+                              onClick={() => updateStatus(ticket, 'Preparing')}
+                              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-stone-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                            >
+                              <Flame size={14} />
+                              Start cooking
                             </button>
                           )}
+
                           {canUpdate && status === 'Preparing' && (
-                            <button type="button" disabled={savingId === ticket._id} onClick={() => updateStatus(ticket, 'Ready')} className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-green-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
-                              <Check size={14} /> Mark ready
+                            <button
+                              type="button"
+                              disabled={savingId === ticket._id}
+                              onClick={() => updateStatus(ticket, 'Ready')}
+                              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-green-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                            >
+                              <Check size={14} />
+                              Mark ready
                             </button>
                           )}
+
                           {canReissue && (
-                            <button type="button" disabled={savingId === ticket._id} onClick={() => reissue(ticket)} className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">
-                              <Printer size={13} /> Reissue
+                            <button
+                              type="button"
+                              disabled={savingId === ticket._id}
+                              onClick={() => reissue(ticket)}
+                              className="inline-flex items-center gap-1 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50"
+                            >
+                              <Printer size={13} />
+                              Reissue
                             </button>
                           )}
                         </div>
@@ -194,16 +342,52 @@ const KitchenQueueModule = ({ user }) => {
       {!loading && tickets.some((ticket) => ticket.status === 'Cancelled') && (
         <div className="mt-5 rounded-xl border border-stone-200 bg-white p-4">
           <h3 className="mb-3 font-semibold">Cancelled tickets</h3>
-          {tickets.filter((ticket) => ticket.status === 'Cancelled').map((ticket) => (
-            <p key={ticket._id} className="border-t py-2 text-sm text-stone-600">{ticket.ticketNumber} · {ticket.orderNumber} · {ticket.items.map((item) => `${item.quantity} × ${item.name}`).join(', ')}</p>
-          ))}
+
+          {tickets
+            .filter((ticket) => ticket.status === 'Cancelled')
+            .map((ticket) => (
+              <p
+                key={ticket._id}
+                className="border-t py-2 text-sm text-stone-600"
+              >
+                {ticket.ticketNumber} · {ticket.orderNumber} ·{' '}
+                {ticket.items
+                  .map((item) => `${item.quantity} × ${item.name}`)
+                  .join(', ')}
+              </p>
+            ))}
         </div>
       )}
+
       {total > 25 && (
         <div className="mt-4 flex items-center justify-between">
-          <button type="button" disabled={page <= 1 || loading} onClick={() => { setLoading(true); setPage((current) => current - 1); }} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Previous</button>
-          <span className="text-xs text-stone-500">Page {page} · {total} tickets</span>
-          <button type="button" disabled={page * 25 >= total || loading} onClick={() => { setLoading(true); setPage((current) => current + 1); }} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Next</button>
+          <button
+            type="button"
+            disabled={page <= 1 || loading}
+            onClick={() => {
+              setLoading(true);
+              setPage((current) => current - 1);
+            }}
+            className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40"
+          >
+            Previous
+          </button>
+
+          <span className="text-xs text-stone-500">
+            Page {page} · {total} tickets
+          </span>
+
+          <button
+            type="button"
+            disabled={page * 25 >= total || loading}
+            onClick={() => {
+              setLoading(true);
+              setPage((current) => current + 1);
+            }}
+            className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40"
+          >
+            Next
+          </button>
         </div>
       )}
     </section>
