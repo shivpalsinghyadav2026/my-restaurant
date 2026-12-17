@@ -97,9 +97,12 @@ const AdminPanel = ({
     return <Navigate to="/" replace />;
   }
 
+  const effectiveManagerPermissions = user.role === 'manager'
+    ? (Array.isArray(user.modulePermissions) ? user.modulePermissions : {})
+    : managerPermissions;
   const allowedModuleIds = {
     owner: ownerModuleIds,
-    manager: getManagerModuleIds(managerPermissions),
+    manager: getManagerModuleIds(effectiveManagerPermissions),
     cashier: cashierModuleIds,
     waiter: waiterModuleIds,
     kitchen: kitchenModuleIds,

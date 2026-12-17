@@ -53,6 +53,7 @@ const normalizeStaff = (staff) => ({
   shift: staff.shift || 'Morning',
   attendance: staff.attendance || 'Present',
   status: staff.status || 'Active',
+  modulePermissions: Array.isArray(staff.modulePermissions) ? staff.modulePermissions : [],
 });
 const emptyStaff = {
   name: '',
@@ -77,7 +78,7 @@ const roleStyle = {
   Kitchen: 'bg-orange-50 text-orange-700',
 };
 
-const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsChange }) => {
+const StaffAccessModule = ({ isOwner }) => {
   const [teamMembers, setTeamMembers] = useState([]);
   const [form, setForm] = useState(emptyStaff);
   const [editingId, setEditingId] = useState(null);
@@ -91,6 +92,7 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
   const [savingManagerId, setSavingManagerId] = useState('');
   const [loadingStaff, setLoadingStaff] = useState(isOwner);
   const [credentials, setCredentials] = useState(null);
+  const [moduleDrafts, setModuleDrafts] = useState({});
 
   useEffect(() => {
     if (!isOwner) return undefined;
@@ -98,16 +100,18 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
     api.get('/staff')
       .then(({ data }) => {
         if (!data.success || !Array.isArray(data.staff)) throw new Error(data.message || 'Staff could not be loaded.');
-        if (active) setTeamMembers(data.staff.map(normalizeStaff));
+        if (active) {
+          const staff = data.staff.map(normalizeStaff);
+          setTeamMembers(staff);
+          setModuleDrafts(Object.fromEntries(staff
+            .filter((member) => member.role === 'Manager')
+            .map((member) => [member.id, member.modulePermissions])));
+        }
       })
       .catch((err) => { if (active) setError(errorMessage(err)); })
       .finally(() => { if (active) setLoadingStaff(false); });
     return () => { active = false; };
   }, [isOwner]);
-
-  const updatePermission = (permissionId, enabled) => {
-    onManagerPermissionsChange((current) => ({ ...current, [permissionId]: enabled }));
-  };
 
   useEffect(() => {
     if (!isOwner) return undefined;
@@ -141,6 +145,25 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
       setError(errorMessage(err));
     } finally {
       setSavingManagerId('');
+    }
+  };
+
+  const submitModulePermissions = async (manager) => {
+    const permissions = moduleDrafts[manager.id] || [];
+    const confirmed = await confirmAction(`Assign ${permissions.length} selected module(s) to ${manager.name}?`, {
+      title: 'Assign Manager access?',
+      confirmLabel: 'Submit & assign',
+    });
+    if (!confirmed) return;
+    setError('');
+    try {
+      const { data } = await api.patch(`/staff/${manager.id}/module-permissions`, { modulePermissions: permissions });
+      if (!data.success) throw new Error(data.message || 'Module access could not be assigned.');
+      setTeamMembers((current) => current.map((member) => (
+        member.id === manager.id ? normalizeStaff(data.staff) : member
+      )));
+    } catch (err) {
+      setError(errorMessage(err));
     }
   };
 
@@ -290,26 +313,38 @@ const StaffAccessModule = ({ isOwner, managerPermissions, onManagerPermissionsCh
             <div className="flex gap-3">
               <ShieldCheck size={22} className="shrink-0 text-blue-700" />
               <div>
-                <h3 className="font-semibold text-stone-900">Demo module visibility</h3>
-                <p className="mt-1 text-sm text-stone-600">These switches only change this browser's demo navigation. Backend access is controlled by account roles.</p>
+                <h3 className="font-semibold text-stone-900">Sub-Admin module access</h3>
+                <p className="mt-1 text-sm text-stone-600">Select modules for each Manager, submit, and confirm the assignment.</p>
               </div>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {managerAccess.map((permission) => (
-                <label key={permission.id} className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-white/80 bg-white/80 p-4">
-                  <span>
-                    <span className="block text-sm font-semibold text-stone-900">{permission.label}</span>
-                    <span className="mt-1 block text-xs text-stone-500">{permission.detail}</span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(managerPermissions[permission.id])}
-                    onChange={(event) => updatePermission(permission.id, event.target.checked)}
-                    className="h-5 w-5 shrink-0 accent-orange-600"
-                  />
-                </label>
-              ))}
-            </div>
+            {teamMembers.filter((member) => member.role === 'Manager').length === 0 ? (
+              <p className="mt-4 rounded-lg bg-white/80 p-3 text-sm text-stone-600">No Manager staff accounts found.</p>
+            ) : (
+              <div className="mt-4 space-y-4">
+                {teamMembers.filter((member) => member.role === 'Manager').map((manager) => (
+                  <div key={manager.id} className="rounded-xl border border-white/80 bg-white/80 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div><p className="font-semibold text-stone-900">{manager.name}</p><p className="text-xs text-stone-500">{manager.phone}</p></div>
+                      <button type="button" onClick={() => submitModulePermissions(manager)} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Submit</button>
+                    </div>
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      {managerAccess.filter((permission) => permission.id !== 'staff').map((permission) => {
+                        const selected = (moduleDrafts[manager.id] || []).includes(permission.id);
+                        return (
+                          <label key={permission.id} className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-stone-100 bg-white p-3">
+                            <span><span className="block text-sm font-semibold text-stone-900">{permission.label}</span><span className="mt-1 block text-xs text-stone-500">{permission.detail}</span></span>
+                            <input type="checkbox" checked={selected} onChange={(event) => setModuleDrafts((current) => {
+                              const existing = current[manager.id] || [];
+                              return { ...current, [manager.id]: event.target.checked ? [...existing, permission.id] : existing.filter((id) => id !== permission.id) };
+                            })} className="h-5 w-5 shrink-0 accent-orange-600" />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </>
       )}
