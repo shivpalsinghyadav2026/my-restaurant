@@ -6,6 +6,7 @@ import { confirmAction } from '../../services/confirmation';
 import {
   getOrderHistory,
   listOrders,
+  listOrderTransactions,
   recordPayment,
   recordRefund,
 } from '../../services/orderApi';
@@ -36,10 +37,15 @@ const escapeHtml = (value) => String(value ?? '')
 
 const BillingModule = ({ user }) => {
   const [orders, setOrders] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [transactionKind, setTransactionKind] = useState('');
+  const [transactionFrom, setTransactionFrom] = useState('');
+  const [transactionTo, setTransactionTo] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [tab, setTab] = useState('payments');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -62,9 +68,18 @@ const BillingModule = ({ user }) => {
     if (!silent) setLoading(true);
     setError('');
     try {
-      const result = await listOrders({ page: requestedPage, limit: 50 });
-      if (!Array.isArray(result.orders)) throw new Error('The orders response did not include an order list.');
-      setOrders(result.orders);
+      const result = tab === 'history'
+        ? await listOrderTransactions({ page: requestedPage, limit, ...(search.trim() ? { search: search.trim() } : {}), ...(transactionKind ? { kind: transactionKind } : {}), ...(transactionFrom ? { from: transactionFrom } : {}), ...(transactionTo ? { to: transactionTo } : {}) })
+        : await listOrders({ page: requestedPage, limit, ...(search.trim() ? { search: search.trim() } : {}), ...(tab === 'payments' ? { paymentStatus: 'Unpaid,Partial', active: 'payments' } : {}), ...(tab === 'refunds' ? { paymentStatus: 'Partial,Paid,Refunded' } : {}), ...(tab === 'settled' ? { paymentStatus: 'Paid' } : {}) });
+      if (tab === 'history') {
+        if (!Array.isArray(result.transactions)) throw new Error('The transactions response did not include a list.');
+        setTransactions(result.transactions);
+        setOrders([]);
+      } else {
+        if (!Array.isArray(result.orders)) throw new Error('The orders response did not include an order list.');
+        setOrders(result.orders);
+        setTransactions([]);
+      }
       setPage(result.page || requestedPage);
       setTotal(result.total || 0);
     } catch (err) {
@@ -72,9 +87,21 @@ const BillingModule = ({ user }) => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [search, tab, limit, transactionKind, transactionFrom, transactionTo]);
 
   useEffect(() => { loadOrders(page, true); }, [loadOrders, page]);
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') loadOrders(page, true); }, 20000);
+    const onRealtimeUpdate = () => loadOrders(page, true);
+    window.addEventListener('pos:refresh', onRealtimeUpdate);
+    const refreshOnFocus = () => { if (document.visibilityState === 'visible') loadOrders(page, true); };
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pos:refresh', onRealtimeUpdate);
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+    };
+  }, [loadOrders, page]);
   useEffect(() => {
     let active = true;
     api.get('/auth/profile')
@@ -111,11 +138,11 @@ const BillingModule = ({ user }) => {
     refundAttempt.current = null;
   };
 
-  const loadHistory = async (order) => {
+  const loadHistory = async (order, historyPage = 1) => {
     setHistoryLoading(true);
     setError('');
     try {
-      setHistory(await getOrderHistory(order._id));
+      setHistory(await getOrderHistory(order._id, { page: historyPage, limit: 20 }));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -268,8 +295,8 @@ const BillingModule = ({ user }) => {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2">
-          {[['payments', 'Collect payment'], ...(isOwner ? [['refunds', 'Refunds']] : []), ['history', 'Transactions']].map(([key, label]) => (
-            <button key={key} type="button" onClick={() => { setTab(key); setSelectedId(''); setHistory(null); }} className={`rounded-full px-4 py-2 text-xs font-semibold ${tab === key ? 'bg-stone-900 text-white' : 'bg-white text-stone-600'}`}>{label}</button>
+          {[['payments', 'Collect payment'], ['settled', 'Paid bills'], ...(isOwner ? [['refunds', 'Refunds']] : []), ['history', 'Transactions']].map(([key, label]) => (
+            <button key={key} type="button" onClick={() => { setTab(key); setPage(1); setSelectedId(''); setHistory(null); }} className={`rounded-full px-4 py-2 text-xs font-semibold ${tab === key ? 'bg-stone-900 text-white' : 'bg-white text-stone-600'}`}>{label}</button>
           ))}
         </div>
         <button type="button" onClick={() => loadOrders(page)} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-xs font-semibold disabled:opacity-50">
@@ -278,15 +305,16 @@ const BillingModule = ({ user }) => {
       </div>
 
       <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search order number, customer or table" className="mb-4 w-full rounded-xl border bg-white px-4 py-2.5 text-sm" />
+      <div className="mb-4 flex flex-wrap gap-2"><select aria-label="Rows per page" value={limit} onChange={(event) => { setLimit(Number(event.target.value)); setPage(1); setSelectedId(''); }} className="rounded-lg border bg-white px-3 py-2 text-xs">{[20, 50, 100].map((size) => <option key={size} value={size}>{size} per page</option>)}</select>{tab === 'history' && <><select aria-label="Transaction type" value={transactionKind} onChange={(event) => { setTransactionKind(event.target.value); setPage(1); }} className="rounded-lg border bg-white px-3 py-2 text-xs"><option value="">All transactions</option><option>Payment</option><option>Refund</option></select><input aria-label="Transactions from" type="date" value={transactionFrom} onChange={(event) => { setTransactionFrom(event.target.value); setPage(1); }} className="rounded-lg border px-3 py-2 text-xs" /><input aria-label="Transactions to" type="date" value={transactionTo} onChange={(event) => { setTransactionTo(event.target.value); setPage(1); }} className="rounded-lg border px-3 py-2 text-xs" /></>}</div>
 
       {loading ? (
         <p role="status" className="rounded-xl border bg-white p-8 text-center text-sm text-stone-500">Loading orders...</p>
       ) : (
         <div className="grid gap-5 xl:grid-cols-[minmax(18rem,0.8fr)_minmax(0,1.2fr)]">
           <div className="space-y-2">
-            {visibleOrders.length === 0 ? (
+            {tab === 'history' ? (transactions.length ? transactions.map((transaction) => <article key={transaction._id} className="rounded-xl border bg-white p-4"><div className="flex justify-between gap-3"><b>{transaction.kind} · {transaction.orderId?.orderNumber || 'Order'}</b><b>{MONEY(transaction.amount)}</b></div><p className="mt-1 text-xs text-stone-500">{transaction.method} · {new Date(transaction.createdAt).toLocaleString()}</p>{transaction.reference && <p className="mt-1 text-xs">Ref: {transaction.reference}</p>}{transaction.reason && <p className="mt-1 text-xs text-stone-600">{transaction.reason}</p>}</article>) : <p className="rounded-xl border border-dashed bg-white p-6 text-center text-sm text-stone-500">No transactions found.</p>) : visibleOrders.length === 0 ? (
               <p className="rounded-xl border border-dashed bg-white p-6 text-center text-sm text-stone-500">
-                {tab === 'payments' ? 'No orders have an outstanding balance.' : tab === 'refunds' ? 'No refundable payments found.' : 'No orders found.'}
+                {tab === 'payments' ? 'No orders have an outstanding balance.' : tab === 'refunds' ? 'No refundable payments found.' : tab === 'settled' ? 'No paid bills found.' : 'No transactions found.'}
               </p>
             ) : visibleOrders.map((order) => (
               <button key={order._id} type="button" onClick={() => selectOrder(order)} className={`w-full rounded-xl border bg-white p-4 text-left ${selectedId === order._id ? 'border-orange-500 ring-2 ring-orange-100' : 'border-stone-200'}`}>
@@ -294,6 +322,7 @@ const BillingModule = ({ user }) => {
                   <span>
                     <b className="block text-sm">{order.orderNumber} · {order.orderType === 'takeaway' ? 'Takeaway' : `Table ${order.tableNumber || '—'}`}</b>
                     <span className="mt-1 block text-xs text-stone-500">{order.customerName || 'Guest'} · {new Date(order.createdAt).toLocaleString()}</span>
+                    {order.billRequestedAt && <span className="mt-1 inline-block rounded bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-900">Bill requested</span>}
                   </span>
                   <StatusBadge status={order.paymentStatus} />
                 </span>
@@ -303,11 +332,11 @@ const BillingModule = ({ user }) => {
                 </span>
               </button>
             ))}
-            {total > 50 && (
+            {total > limit && (
               <div className="flex items-center justify-between py-2">
                 <button type="button" disabled={page <= 1 || loading} onClick={() => { setLoading(true); setSelectedId(''); setPage((current) => current - 1); }} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Previous</button>
                 <span className="text-xs text-stone-500">Page {page} · {total} orders</span>
-                <button type="button" disabled={page * 50 >= total || loading} onClick={() => { setLoading(true); setSelectedId(''); setPage((current) => current + 1); }} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Next</button>
+                <button type="button" disabled={page * limit >= total || loading} onClick={() => { setLoading(true); setSelectedId(''); setPage((current) => current + 1); }} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Next</button>
               </div>
             )}
           </div>
@@ -416,6 +445,7 @@ const BillingModule = ({ user }) => {
                       ))}
                     </div>
                   ) : <p className="mt-2 text-xs text-stone-500">No transactions recorded for this order.</p>}
+                  {history && history.total > history.limit && <div className="mt-3 flex items-center justify-between text-xs"><button type="button" disabled={history.page <= 1 || historyLoading} onClick={() => loadHistory(selectedOrder, history.page - 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Previous</button><span>Page {history.page} · {history.total} transactions</span><button type="button" disabled={history.page * history.limit >= history.total || historyLoading} onClick={() => loadHistory(selectedOrder, history.page + 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Next</button></div>}
                 </div>
               )}
             </div>

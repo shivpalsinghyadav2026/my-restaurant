@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AlertTriangle, BellRing, CircleDollarSign, ClipboardList } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, BellRing, CircleDollarSign, ClipboardList, CreditCard, CookingPot, Utensils } from 'lucide-react';
 import MetricCard from '../../components/admin/MetricCard';
 import api, { errorMessage } from '../../services/api';
 import { currency } from '../../store/PosStore';
@@ -7,11 +7,21 @@ import { currency } from '../../store/PosStore';
 const DashboardPage = ({ user, managerPermissions }) => {
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState('');
-  useEffect(() => {
-    let active = true;
-    api.get('/dashboard/summary').then(({ data }) => { if (active) setSummary(data.summary); }).catch((err) => { if (active) setError(errorMessage(err)); });
-    return () => { active = false; };
+  const loadSummary = useCallback(async () => {
+    try {
+      const { data } = await api.get('/dashboard/summary');
+      setSummary(data.summary);
+      setError('');
+    } catch (err) { setError(errorMessage(err)); }
   }, []);
+  useEffect(() => {
+    loadSummary();
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') loadSummary(); }, 30000);
+    window.addEventListener('pos:refresh', loadSummary);
+    const onFocus = () => { if (document.visibilityState === 'visible') loadSummary(); };
+    document.addEventListener('visibilitychange', onFocus);
+    return () => { window.clearInterval(timer); window.removeEventListener('pos:refresh', loadSummary); document.removeEventListener('visibilitychange', onFocus); };
+  }, [loadSummary]);
   const owner = user.role === 'owner';
   const mgr = user.role === 'manager';
   const showSales = owner || (mgr && (Array.isArray(managerPermissions) ? managerPermissions.includes('reports') : managerPermissions?.reports)) || user.role === 'cashier';
@@ -21,6 +31,10 @@ const DashboardPage = ({ user, managerPermissions }) => {
     showSales && { label: "Today's sales", value: currency(summary?.todaySales || 0), note: `${summary?.todayBills || 0} bills today`, Icon: CircleDollarSign, tone: 'green' },
     showSales && { label: "Today's profit", value: currency(summary?.profit || 0), note: 'Real expenses deducted', Icon: CircleDollarSign, tone: 'orange' },
     { label: 'Open orders', value: summary?.openOrders || 0, note: `${summary?.lateOrders || 0} running late`, Icon: ClipboardList, tone: 'blue' },
+    { label: 'Active tables', value: summary?.activeTables || 0, note: 'Currently occupied', Icon: Utensils, tone: 'orange' },
+    { label: 'Kitchen tickets', value: summary?.kitchenActivity || 0, note: 'Pending, preparing or ready', Icon: CookingPot, tone: 'amber' },
+    { label: 'Pending bill requests', value: summary?.billRequests || 0, note: 'Waiting for cashier', Icon: BellRing, tone: 'blue' },
+    { label: 'Pending payments', value: summary?.pendingPayments || 0, note: 'Unpaid or partial', Icon: CreditCard, tone: 'orange' },
   ].filter(Boolean);
 
   return (

@@ -9,9 +9,10 @@ import {
   listKitchenTickets,
   reissueKitchenTicket,
   updateKitchenTicketStatus,
+  updateKitchenTicketItemStatus,
 } from '../../services/orderApi';
 
-const STATUSES = ['Pending', 'Preparing', 'Ready', 'Cancelled'];
+const STATUSES = ['Pending', 'Preparing', 'Ready', 'Picked Up', 'Served', 'Cancelled'];
 
 const KitchenQueueModule = ({ user }) => {
   const { now } = usePos();
@@ -19,6 +20,9 @@ const KitchenQueueModule = ({ user }) => {
   const [tickets, setTickets] = useState([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState('');
@@ -36,8 +40,10 @@ const KitchenQueueModule = ({ user }) => {
     try {
       const result = await listKitchenTickets({
         ...(statusFilter ? { status: statusFilter } : {}),
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
         page: requestedPage,
-        limit: 25,
+        limit,
       });
 
       if (!Array.isArray(result.tickets)) {
@@ -55,7 +61,7 @@ const KitchenQueueModule = ({ user }) => {
         setLoading(false);
       }
     }
-  }, [statusFilter, page]);
+  }, [statusFilter, page, limit, from, to]);
 
   // Initial loading + automatic refresh
   useEffect(() => {
@@ -64,10 +70,18 @@ const KitchenQueueModule = ({ user }) => {
     loadTickets(false);
 
     const timer = window.setInterval(() => {
-      loadTickets(true);
+      if (document.visibilityState === 'visible') loadTickets(true);
     }, 30000);
+    const onRealtimeUpdate = () => loadTickets(true);
+    window.addEventListener('pos:refresh', onRealtimeUpdate);
+    const onFocus = () => { if (document.visibilityState === 'visible') loadTickets(true); };
+    document.addEventListener('visibilitychange', onFocus);
 
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pos:refresh', onRealtimeUpdate);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
   }, [loadTickets]);
 
   const updateStatus = async (ticket, status) => {
@@ -80,6 +94,19 @@ const KitchenQueueModule = ({ user }) => {
 
       setNotice(`${ticket.ticketNumber} moved to ${status}.`);
 
+      await loadTickets(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSavingId('');
+    }
+  };
+
+  const updateItemStatus = async (ticket, item, status) => {
+    setSavingId(ticket._id);
+    setError('');
+    try {
+      await updateKitchenTicketItemStatus(ticket._id, item._id, { status });
       await loadTickets(true);
     } catch (err) {
       setError(errorMessage(err));
@@ -196,6 +223,9 @@ const KitchenQueueModule = ({ user }) => {
             <option key={status}>{status}</option>
           ))}
         </select>
+        <input type="date" aria-label="History from date" value={from} onChange={(event) => { setFrom(event.target.value); setPage(1); }} className="rounded-lg border px-3 py-2 text-sm" />
+        <input type="date" aria-label="History to date" value={to} onChange={(event) => { setTo(event.target.value); setPage(1); }} className="rounded-lg border px-3 py-2 text-sm" />
+        <select aria-label="Tickets per page" value={limit} onChange={(event) => { setLimit(Number(event.target.value)); setPage(1); }} className="rounded-lg border bg-white px-3 py-2 text-sm">{[20, 50, 100].map((size) => <option key={size} value={size}>{size} per page</option>)}</select>
 
         <button
           type="button"
@@ -221,7 +251,7 @@ const KitchenQueueModule = ({ user }) => {
         </p>
       ) : (
         <div className="grid gap-5 lg:grid-cols-3">
-          {['Pending', 'Preparing', 'Ready'].map((status) => {
+          {(statusFilter || from || to ? ['Pending', 'Preparing', 'Ready', 'Picked Up', 'Served', 'Cancelled'] : ['Pending', 'Preparing', 'Ready']).map((status) => {
             const columnTickets = tickets.filter(
               (ticket) => ticket.status === status
             );
@@ -278,16 +308,28 @@ const KitchenQueueModule = ({ user }) => {
                               key={item._id || `${item.menuItemId}-${item.name}`}
                               className="border-t border-stone-100 pt-2"
                             >
+                              {(() => {
+                                const itemStatus = item.status === 'Pending' && ticket.status !== 'Pending' ? ticket.status : (item.status || ticket.status);
+                                return <>
                               <span className="font-semibold">
                                 {item.quantity} ×{' '}
                               </span>
                               {item.name}
+                              <span className="ml-2 rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">{itemStatus}</span>
 
                               {item.note && (
                                 <span className="block pl-5 text-xs text-stone-500">
                                   Note: {item.note}
                                 </span>
                               )}
+                              {canUpdate && item._id && itemStatus === 'Pending' && (
+                                <button type="button" disabled={savingId === ticket._id} onClick={() => updateItemStatus(ticket, item, 'Preparing')} className="ml-5 mt-1 rounded border px-2 py-1 text-[10px] font-semibold">Start item</button>
+                              )}
+                              {canUpdate && item._id && itemStatus === 'Preparing' && (
+                                <button type="button" disabled={savingId === ticket._id} onClick={() => updateItemStatus(ticket, item, 'Ready')} className="ml-5 mt-1 rounded border border-green-200 bg-green-50 px-2 py-1 text-[10px] font-semibold text-green-800">Mark item ready</button>
+                              )}
+                                </>;
+                              })()}
                             </li>
                           ))}
                         </ul>
@@ -359,7 +401,7 @@ const KitchenQueueModule = ({ user }) => {
         </div>
       )}
 
-      {total > 25 && (
+      {total > limit && (
         <div className="mt-4 flex items-center justify-between">
           <button
             type="button"
@@ -379,7 +421,7 @@ const KitchenQueueModule = ({ user }) => {
 
           <button
             type="button"
-            disabled={page * 25 >= total || loading}
+            disabled={page * limit >= total || loading}
             onClick={() => {
               setLoading(true);
               setPage((current) => current + 1);

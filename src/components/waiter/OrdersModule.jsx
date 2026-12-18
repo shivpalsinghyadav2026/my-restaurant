@@ -12,6 +12,8 @@ import {
   listKitchenTickets,
   updateOrder,
   updateOrderStatus,
+  updateOrderItemStatus,
+  requestOrderBill,
   getTaxSettings,
   updateTaxSettings,
 } from '../../services/orderApi';
@@ -49,6 +51,7 @@ const OrdersModule = ({ user }) => {
   const [filters, setFilters] = useState({ search: '', status: '', paymentStatus: '', from: '', to: '' });
   const [appliedFilters, setAppliedFilters] = useState({});
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = useState(20);
   const [total, setTotal] = useState(0);
   const [history, setHistory] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -67,7 +70,8 @@ const OrdersModule = ({ user }) => {
     if (!silent) setLoading(true);
     setError('');
     try {
-      const result = await listOrders({ ...appliedFilters, page: requestedPage, limit: 25 });
+      const hasHistoryFilters = Boolean(appliedFilters.status || appliedFilters.paymentStatus || appliedFilters.from || appliedFilters.to || appliedFilters.search);
+      const result = await listOrders({ ...appliedFilters, ...(hasHistoryFilters ? {} : { active: true }), page: requestedPage, limit });
       if (!Array.isArray(result.orders)) throw new Error('The orders response did not include an order list.');
       setOrders(result.orders);
       setTotal(result.total || 0);
@@ -77,7 +81,7 @@ const OrdersModule = ({ user }) => {
     } finally {
       setLoading(false);
     }
-  }, [appliedFilters]);
+  }, [appliedFilters, limit]);
 
   useEffect(() => {
     let active = true;
@@ -100,6 +104,21 @@ const OrdersModule = ({ user }) => {
 
   useEffect(() => {
     loadOrderPage(page, true);
+  }, [loadOrderPage, page]);
+
+  // Keep waiter status and ready items current across separate POS devices.
+  // The API remains authoritative; polling is bounded to this module's page.
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') loadOrderPage(page, true); }, 15000);
+    const onRealtimeUpdate = () => loadOrderPage(page, true);
+    window.addEventListener('pos:refresh', onRealtimeUpdate);
+    const refreshOnFocus = () => { if (document.visibilityState === 'visible') loadOrderPage(page, true); };
+    document.addEventListener('visibilitychange', refreshOnFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pos:refresh', onRealtimeUpdate);
+      document.removeEventListener('visibilitychange', refreshOnFocus);
+    };
   }, [loadOrderPage, page]);
 
   useEffect(() => {
@@ -252,6 +271,9 @@ const OrdersModule = ({ user }) => {
       if (action === 'confirm') {
         await confirmOrder(order._id);
         setNotice(`${order.orderNumber} confirmed and its KOT was generated.`);
+      } else if (action === 'bill-request') {
+        await requestOrderBill(order._id);
+        setNotice(`Bill request sent for ${order.orderNumber}.`);
       } else {
         const payload = action === 'cancel'
           ? { status: 'Cancelled', reason: 'Cancelled from the Orders workspace.' }
@@ -267,11 +289,11 @@ const OrdersModule = ({ user }) => {
     }
   };
 
-  const openHistory = async (order) => {
+  const openHistory = async (order, historyPage = 1) => {
     setHistoryLoading(true);
     setError('');
     try {
-      setHistory(await getOrderHistory(order._id));
+      setHistory(await getOrderHistory(order._id, { page: historyPage, limit: 20 }));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -456,6 +478,7 @@ const OrdersModule = ({ user }) => {
           <button type="button" onClick={() => loadOrderPage(page)} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-50">
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
           </button>
+          <select aria-label="Orders per page" value={limit} onChange={(event) => { setLimit(Number(event.target.value)); setPage(1); }} className="rounded-lg border bg-white px-3 py-2 text-xs">{[20, 50, 100].map((size) => <option key={size} value={size}>{size} per page</option>)}</select>
         </div>
 
         <form onSubmit={applyFilters} className="mb-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
@@ -502,7 +525,8 @@ const OrdersModule = ({ user }) => {
                   <div className="mt-3 space-y-1 border-t border-stone-100 pt-3 text-sm">
                     {order.items.map((item) => (
                       <div key={item._id || item.menuItemId} className="flex justify-between gap-3">
-                        <span>{item.quantity} × {item.name}{item.note ? <small className="block text-xs text-stone-500">{item.note}</small> : null}</span>
+                        <span>{item.quantity} × {item.name}<small className="ml-2 rounded bg-stone-100 px-2 py-0.5 text-[10px]">{item.status === 'Pending' && order.status !== 'Pending' ? order.status : (item.status || order.status)}</small>{item.note ? <small className="block text-xs text-stone-500">{item.note}</small> : null}
+                          {['waiter', 'owner', 'manager'].includes(role) && item._id && ['Ready', 'Picked Up'].includes(item.status === 'Pending' && order.status !== 'Pending' ? order.status : item.status) && <button type="button" disabled={isActing} onClick={async () => { const effectiveStatus = item.status === 'Pending' && order.status !== 'Pending' ? order.status : item.status; setActingId(order._id); try { await updateOrderItemStatus(order._id, item._id, { status: effectiveStatus === 'Ready' ? 'Picked Up' : 'Served' }); await loadOrderPage(page, true); } catch (err) { setError(errorMessage(err)); } finally { setActingId(''); } }} className="ml-2 rounded border px-2 py-1 text-[10px] font-semibold">{item.status === 'Ready' || (item.status === 'Pending' && order.status === 'Ready') ? 'Pick up' : 'Mark served'}</button>}</span>
                         <span>{MONEY(item.lineSubtotal)}</span>
                       </div>
                     ))}
@@ -526,6 +550,8 @@ const OrdersModule = ({ user }) => {
                       </>
                     )}
                     {canServe && <button type="button" disabled={isActing} onClick={() => performAction(order, 'Served')} className="rounded-lg border px-3 py-2 text-xs font-semibold">Mark served</button>}
+                    {['owner', 'manager', 'waiter'].includes(role) && !order.billRequestedAt && ['Unpaid', 'Partial'].includes(order.paymentStatus) && !['Cancelled', 'Completed'].includes(order.status) && <button type="button" disabled={isActing} onClick={() => performAction(order, 'bill-request')} className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">Request bill</button>}
+                    {order.billRequestedAt && <span className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">Bill requested</span>}
                     {canComplete && <button type="button" disabled={isActing} onClick={() => performAction(order, 'Completed')} className="rounded-lg border px-3 py-2 text-xs font-semibold">Complete order</button>}
                     {canCancel && !['Served', 'Completed', 'Cancelled'].includes(order.status) && (
                       <button type="button" disabled={isActing} onClick={() => performAction(order, 'cancel')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">Cancel order</button>
@@ -540,11 +566,11 @@ const OrdersModule = ({ user }) => {
             })}
           </div>
         )}
-        {total > 25 && (
+        {total > limit && (
           <div className="mt-4 flex items-center justify-between">
             <button type="button" disabled={page <= 1 || loading} onClick={() => { setLoading(true); setPage((current) => current - 1); }} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Previous</button>
             <span className="text-xs text-stone-500">Page {page} · {total} orders</span>
-            <button type="button" disabled={page * 25 >= total || loading} onClick={() => { setLoading(true); setPage((current) => current + 1); }} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Next</button>
+            <button type="button" disabled={page * limit >= total || loading} onClick={() => { setLoading(true); setPage((current) => current + 1); }} className="rounded-lg border px-3 py-2 text-xs disabled:opacity-40">Next</button>
           </div>
         )}
       </div>
@@ -574,6 +600,7 @@ const OrdersModule = ({ user }) => {
                 </p>
               )) : <p className="text-xs text-stone-500">No payment transactions.</p>}
             </div>
+            {history.total > history.limit && <div className="mt-3 flex items-center justify-between text-xs"><button type="button" disabled={history.page <= 1 || historyLoading} onClick={() => { const order = orders.find((entry) => entry._id === history.orderId); if (order) openHistory(order, history.page - 1); }} className="rounded-lg border px-3 py-2 disabled:opacity-40">Previous</button><span>Page {history.page} · {history.total} transactions</span><button type="button" disabled={history.page * history.limit >= history.total || historyLoading} onClick={() => { const order = orders.find((entry) => entry._id === history.orderId); if (order) openHistory(order, history.page + 1); }} className="rounded-lg border px-3 py-2 disabled:opacity-40">Next</button></div>}
           </section>
         </div>
       )}

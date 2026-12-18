@@ -9,12 +9,15 @@ const requestData = async (request) => {
 };
 
 export const listOrders = (params = {}) => requestData(api.get('/orders', { params }));
+export const listOrderTransactions = (params = {}) => requestData(api.get('/orders/transactions', { params }));
 export const getOrder = (orderId) => requestData(api.get(`/orders/${orderId}`));
 export const createOrder = (payload) => requestData(api.post('/orders', payload));
 export const updateOrder = (orderId, payload) => requestData(api.patch(`/orders/${orderId}`, payload));
 export const confirmOrder = (orderId) => requestData(api.post(`/orders/${orderId}/confirm`));
 export const updateOrderStatus = (orderId, payload) => requestData(api.patch(`/orders/${orderId}/status`, payload));
-export const getOrderHistory = (orderId) => requestData(api.get(`/orders/${orderId}/history`));
+export const requestOrderBill = (orderId) => requestData(api.post(`/orders/${orderId}/bill-request`));
+export const updateOrderItemStatus = (orderId, itemId, payload) => requestData(api.patch(`/orders/${orderId}/items/${itemId}/status`, payload));
+export const getOrderHistory = (orderId, params = {}) => requestData(api.get(`/orders/${orderId}/history`, { params }));
 export const getTaxSettings = () => requestData(api.get('/orders/settings/tax'));
 export const updateTaxSettings = (taxRate) => requestData(api.patch('/orders/settings/tax', { taxRate }));
 export const getDiscountManagers = () => requestData(api.get('/orders/discount-permissions'));
@@ -38,6 +41,9 @@ export const listKitchenTickets = (params = {}) => requestData(api.get('/kots', 
 export const getKitchenTicket = (ticketId) => requestData(api.get(`/kots/${ticketId}`));
 export const updateKitchenTicketStatus = (ticketId, payload) => (
   requestData(api.patch(`/kots/${ticketId}/status`, payload))
+);
+export const updateKitchenTicketItemStatus = (ticketId, itemId, payload) => (
+  requestData(api.patch(`/kots/${ticketId}/items/${itemId}/status`, payload))
 );
 export const reissueKitchenTicket = (ticketId, reason = '') => (
   requestData(api.post(`/kots/${ticketId}/reissue`, { reason }))

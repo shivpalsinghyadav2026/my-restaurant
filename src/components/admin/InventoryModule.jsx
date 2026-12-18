@@ -37,6 +37,7 @@ const InventoryModule = () => {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
   const [historyFilters, setHistoryFilters] = useState({ materialId: '', type: '', from: '', to: '' });
+  const [historyLimit, setHistoryLimit] = useState(20);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,14 +60,14 @@ const InventoryModule = () => {
 
   const loadHistory = useCallback(async (page = 1) => {
     try {
-      const params = { page, limit: 20, ...Object.fromEntries(Object.entries(historyFilters).filter(([, value]) => value)) };
+      const params = { page, limit: historyLimit, ...Object.fromEntries(Object.entries(historyFilters).filter(([, value]) => value)) };
       const { data } = await api.get('/inventory/history', { params });
       setHistory(data.entries || []);
       setHistoryMeta({ page: data.page, limit: data.limit, total: data.total });
     } catch (err) {
       setError(errorMessage(err));
     }
-  }, [historyFilters]);
+  }, [historyFilters, historyLimit]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (tab === 'history') loadHistory(1); }, [tab, loadHistory]);
@@ -202,7 +203,7 @@ const InventoryModule = () => {
         lowStock.length ? <div className="grid gap-3 sm:grid-cols-2">{lowStock.map((item) => <div key={item.id} className="rounded-xl border border-amber-200 bg-amber-50 p-4"><p className="font-semibold">{item.name}</p><p className="mt-1 text-sm">{item.quantity} · minimum {item.minStock} {item.unit}</p></div>)}</div> : <p className="rounded-xl border border-dashed p-8 text-center text-sm text-stone-500">No low-stock materials.</p>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-white">
-          <div className="grid gap-2 p-4 sm:grid-cols-4"><select value={historyFilters.materialId} onChange={(e) => setHistoryFilters((c) => ({ ...c, materialId: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm"><option value="">All materials</option>{materials.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><select value={historyFilters.type} onChange={(e) => setHistoryFilters((c) => ({ ...c, type: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm"><option value="">All types</option>{['IN', 'OUT', 'ADJUST', 'WASTAGE', 'SALE_USAGE'].map((type) => <option key={type}>{type}</option>)}</select><input type="date" value={historyFilters.from} onChange={(e) => setHistoryFilters((c) => ({ ...c, from: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" /><input type="date" value={historyFilters.to} onChange={(e) => setHistoryFilters((c) => ({ ...c, to: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" /></div>
+          <div className="grid gap-2 p-4 sm:grid-cols-5"><select value={historyFilters.materialId} onChange={(e) => setHistoryFilters((c) => ({ ...c, materialId: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm"><option value="">All materials</option>{materials.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><select value={historyFilters.type} onChange={(e) => setHistoryFilters((c) => ({ ...c, type: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm"><option value="">All types</option>{['IN', 'OUT', 'ADJUST', 'WASTAGE', 'SALE_USAGE'].map((type) => <option key={type}>{type}</option>)}</select><input type="date" value={historyFilters.from} onChange={(e) => setHistoryFilters((c) => ({ ...c, from: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" /><input type="date" value={historyFilters.to} onChange={(e) => setHistoryFilters((c) => ({ ...c, to: e.target.value }))} className="rounded-lg border px-3 py-2 text-sm" /><select aria-label="History page size" value={historyLimit} onChange={(e) => setHistoryLimit(Number(e.target.value))} className="rounded-lg border bg-white px-2 py-2 text-sm">{[20, 50, 100].map((size) => <option key={size} value={size}>{size} per page</option>)}</select></div>
           <table className="w-full text-left text-sm"><thead className="bg-stone-50"><tr>{['Date', 'Material', 'Type', 'Quantity', 'Balance', 'Note'].map((h) => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead><tbody>{history.map((entry) => <tr key={entry._id} className="border-t"><td className="px-4 py-3">{new Date(entry.date).toLocaleString()}</td><td className="px-4 py-3">{entry.materialId?.name || '—'}</td><td className="px-4 py-3">{entry.type}</td><td className="px-4 py-3">{entry.quantity}</td><td className="px-4 py-3">{entry.balanceAfter}</td><td className="px-4 py-3">{entry.note || entry.reason || ''}</td></tr>)}</tbody></table>
           {history.length === 0 && <p className="p-8 text-center text-sm text-stone-500">No stock history found.</p>}
           <div className="flex items-center justify-between p-4 text-xs"><button type="button" disabled={historyMeta.page <= 1} onClick={() => loadHistory(historyMeta.page - 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Previous</button><span>{historyMeta.page} / {Math.max(1, Math.ceil(historyMeta.total / historyMeta.limit))}</span><button type="button" disabled={historyMeta.page * historyMeta.limit >= historyMeta.total} onClick={() => loadHistory(historyMeta.page + 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Next</button></div>

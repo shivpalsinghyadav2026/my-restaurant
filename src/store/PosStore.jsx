@@ -174,6 +174,11 @@ export function PosProvider({ children }) {
 
   useEffect(() => { localStorage.setItem('koppee-pos', JSON.stringify(s)); }, [s]);
   useEffect(() => {
+    const syncTables = () => loadTables();
+    window.addEventListener('pos:refresh', syncTables);
+    return () => window.removeEventListener('pos:refresh', syncTables);
+  }, [loadTables]);
+  useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 15000);
     const sync = (e) => { if (e.key === 'koppee-pos' && e.newValue) setS(JSON.parse(e.newValue)); };
     window.addEventListener('storage', sync);
