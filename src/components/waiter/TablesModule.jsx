@@ -73,6 +73,7 @@ const TablesModule = ({ user }) => {
     tables.filter((table) => table.status === status).length;
 
   const owner = user?.role === 'owner';
+  const canChangeStatus = owner || user?.role === 'waiter' || user?.role === 'manager';
 
   const loadActiveOrders = useCallback(async (showLoading = false) => {
     if (showLoading) setOrdersLoading(true);
@@ -482,7 +483,7 @@ const TablesModule = ({ user }) => {
                 table.tableType || 'Regular',
               ].filter(Boolean);
 
-              if (owner) {
+              if (owner || canChangeStatus) {
                 const hasActiveOrder = tableOrders.length > 0;
 
                 return (
@@ -509,28 +510,22 @@ const TablesModule = ({ user }) => {
                       {details.slice(table.tableName ? 1 : 0).join(' · ')}
                     </p>
 
-                    <label className="mt-3 block text-xs font-semibold uppercase">
-                      Status
-
+                    <p className="mt-3 text-xs font-semibold uppercase">Status</p>
+                    {canChangeStatus && table.status !== 'busy' ? (
                       <select
                         value={table.status}
-                        onChange={(event) =>
-                          changeStatus(table, event.target.value)
-                        }
-                        disabled={table.status === 'busy' && hasActiveOrder}
-                        title={
-                          table.status === 'busy' && hasActiveOrder
-                            ? 'This table has an active order. Complete the order before changing its status.'
-                            : 'Change table status'
-                        }
+                        onChange={(event) => changeStatus(table, event.target.value)}
+                        disabled={hasActiveOrder}
+                        title={hasActiveOrder ? 'Complete or cancel the active order before changing status.' : 'Change table status'}
                         className="mt-1.5 w-full rounded-lg border border-stone-200 bg-white px-2 py-2 text-sm normal-case disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         <option value="free">Free</option>
                         <option value="reserved">Reserved</option>
-                        <option value="busy">Busy</option>
                         <option value="cleaning">Cleaning</option>
                       </select>
-                    </label>
+                    ) : (
+                      <p className="mt-1 text-sm font-medium capitalize">{table.status}{table.status === 'busy' ? ' · active order' : ''}</p>
+                    )}
 
                     {hasActiveOrder && (
                       <p className="mt-2 text-xs">
@@ -538,7 +533,7 @@ const TablesModule = ({ user }) => {
                       </p>
                     )}
 
-                    <div className="mt-3 flex gap-3">
+                    {owner && <div className="mt-3 flex gap-3">
                       <button
                         type="button"
                         onClick={() => openEditForm(table)}
@@ -558,7 +553,7 @@ const TablesModule = ({ user }) => {
                       >
                         <Trash2 size={14} /> Delete
                       </button>
-                    </div>
+                    </div>}
                   </article>
                 );
               }
