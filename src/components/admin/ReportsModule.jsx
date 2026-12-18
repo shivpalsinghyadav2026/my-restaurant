@@ -3,6 +3,39 @@ import { Download } from 'lucide-react';
 import { SectionHeading, SummaryTile } from '../shared/AdminModulePrimitives';
 import api, { errorMessage } from '../../services/api';
 
+const auditAction = (entry) => {
+  const path = String(entry.resource || '').replace(/\/+$/, '');
+  const actions = [
+    [/\/orders\/settings\/tax$/, 'Changed tax settings'],
+    [/\/orders\/discount-permissions(?:\/:managerId)?$/, 'Changed manager discount access'],
+    [/\/orders\/:id\/payments$/, 'Recorded bill payment'],
+    [/\/orders\/:id\/refunds$/, 'Recorded bill refund'],
+    [/\/orders\/:id\/bill-request$/, 'Requested a bill'],
+    [/\/orders\/:id\/status$/, 'Updated order status'],
+    [/\/orders\/:id\/items\/:itemId\/status$/, 'Updated order item service'],
+    [/\/kots\/:id\/reissue$/, 'Reissued kitchen ticket'],
+    [/\/kots\/:id\/status$/, 'Updated kitchen ticket status'],
+    [/\/kots\/:id\/items\/:itemId\/status$/, 'Updated kitchen item status'],
+    [/\/inventory\/materials(?:\/:id)?$/, entry.method === 'POST' ? 'Added inventory material' : 'Updated inventory material'],
+    [/\/inventory\/(?:stock-in|stock-out|adjust|wastage)$/, 'Recorded inventory movement'],
+    [/\/expenses(?:\/:id)?$/, entry.method === 'POST' ? 'Added expense' : 'Updated expense'],
+    [/\/staff\/:id\/module-permissions$/, 'Changed manager module access'],
+    [/\/staff\/attendance$/, 'Marked daily staff attendance'],
+    [/\/staff(?:\/|$)/, entry.method === 'POST' ? 'Added staff account' : 'Updated staff account'],
+    [/\/ledger\/settle-order$/, 'Settled bill and customer due'],
+    [/\/ledger\/customers\/:id\/payment$/, 'Recorded customer due payment'],
+    [/\/menu(?:\/|$)/, entry.method === 'POST' ? 'Added menu item' : 'Updated menu item'],
+    [/\/tables(?:\/|$)/, entry.method === 'POST' ? 'Added table' : 'Updated table'],
+  ];
+  const match = actions.find(([pattern]) => pattern.test(path));
+  if (match) return match[1];
+  const verb = { POST: 'Created', PUT: 'Updated', PATCH: 'Updated', DELETE: 'Removed' }[entry.method] || 'Changed';
+  const readable = path.replace(/^\/api\//, '').replace(/\/:\w+/g, '').split('/').filter(Boolean).join(' ');
+  return `${verb} ${readable || 'restaurant record'}`;
+};
+
+const auditResult = (statusCode) => statusCode === 201 ? 'Created' : statusCode >= 200 && statusCode < 300 ? 'Done' : statusCode ? `Failed (${statusCode})` : 'Saved';
+
 const ReportsModule = () => {
   const [range, setRange] = useState('7days');
   const [customFrom, setCustomFrom] = useState('');
@@ -81,24 +114,24 @@ const ReportsModule = () => {
         </div>
         <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
           <h3 className="font-semibold text-stone-900">Sales</h3>
-          <p className="mt-1 text-xs text-stone-500">Real restaurant data</p>
+          <p className="mt-1 text-xs text-stone-500">Order-based sales totals; unpaid and due bills are included.</p>
           {values.length === 0 ? <p className="py-10 text-center text-sm text-stone-500">No sales in this period.</p> : <div className="mt-6 flex h-56 items-end gap-3 border-b border-stone-200 px-2">{values.map((item) => <div key={item._id} className="flex h-full flex-1 flex-col items-center justify-end gap-2"><span className="text-[11px] text-stone-500">{item.sales}</span><div className="w-full max-w-12 rounded-t-lg bg-orange-500/90" style={{ height: `${Math.max(4, item.sales / max * 100)}%` }} /><span className="pb-2 text-xs text-stone-500">{item._id}</span></div>)}</div>}
           {sales?.totalDays > limit && <div className="mt-3 flex items-center justify-between text-xs"><button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Previous</button><span>Page {page} · {sales.totalDays} days</span><button type="button" disabled={page * limit >= sales.totalDays} onClick={() => setPage((p) => p + 1)} className="rounded border px-3 py-2 disabled:opacity-40">Next</button></div>}
         </div>
         <div className="mt-5 rounded-2xl border bg-white p-5"><h3 className="font-semibold">Expenses by category</h3>{expenses.length ? <div className="mt-3 space-y-2">{expenses.map((item) => <p key={item._id} className="flex justify-between text-sm"><span>{item._id}</span><b>NPR {Number(item.amount).toLocaleString('en-NP')}</b></p>)}</div> : <p className="mt-3 text-sm text-stone-500">No expenses in this period.</p>}</div>
       </>}
       <details className="mt-5 rounded-2xl border border-stone-200 bg-white p-5">
-        <summary className="cursor-pointer font-semibold">Staff activity & audit history</summary>
-        <p className="mt-2 text-xs text-stone-500">Successful changes are recorded with actor, role, action and time. Request contents and credentials are never stored.</p>
+        <summary className="cursor-pointer font-semibold">Activity history</summary>
+        <p className="mt-2 text-xs text-stone-500">A staff member’s successful changes, such as recording a payment or updating a kitchen ticket. Private form contents and passwords are not shown.</p>
         <div className="mt-4 flex flex-wrap gap-2">
           <input value={auditFilters.search} onChange={(event) => setAuditFilters((f) => ({ ...f, search: event.target.value }))} placeholder="Search staff or action" className="rounded-lg border px-3 py-2 text-sm" />
           <select aria-label="Filter activity role" value={auditFilters.role} onChange={(event) => setAuditFilters((f) => ({ ...f, role: event.target.value }))} className="rounded-lg border bg-white px-3 py-2 text-sm"><option value="">All roles</option>{['owner', 'manager', 'waiter', 'cashier', 'kitchen', 'staff'].map((role) => <option key={role}>{role}</option>)}</select>
-          <select aria-label="Filter activity action" value={auditFilters.method} onChange={(event) => setAuditFilters((f) => ({ ...f, method: event.target.value }))} className="rounded-lg border bg-white px-3 py-2 text-sm"><option value="">All actions</option>{['POST', 'PUT', 'PATCH', 'DELETE'].map((method) => <option key={method}>{method}</option>)}</select>
+          <select aria-label="Filter activity action type" value={auditFilters.method} onChange={(event) => setAuditFilters((f) => ({ ...f, method: event.target.value }))} className="rounded-lg border bg-white px-3 py-2 text-sm"><option value="">All change types</option><option value="POST">Created / recorded</option><option value="PUT">Replaced</option><option value="PATCH">Updated</option><option value="DELETE">Removed</option></select>
           <input aria-label="Activity from date" type="date" value={auditFilters.from} onChange={(event) => setAuditFilters((f) => ({ ...f, from: event.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
           <input aria-label="Activity to date" type="date" value={auditFilters.to} onChange={(event) => setAuditFilters((f) => ({ ...f, to: event.target.value }))} className="rounded-lg border px-3 py-2 text-sm" />
           <select aria-label="Activity rows per page" value={auditMeta.limit} onChange={(event) => setAuditMeta((m) => ({ ...m, limit: Number(event.target.value), page: 1 }))} className="rounded-lg border bg-white px-3 py-2 text-sm">{[20, 50, 100].map((size) => <option key={size} value={size}>{size} per page</option>)}</select>
         </div>
-        <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-stone-50 text-xs"><tr>{['When', 'Staff', 'Role', 'Action', 'Result'].map((head) => <th key={head} className="px-3 py-2">{head}</th>)}</tr></thead><tbody>{auditEntries.map((entry) => <tr key={entry._id} className="border-t"><td className="px-3 py-2">{new Date(entry.createdAt).toLocaleString()}</td><td className="px-3 py-2">{entry.actorName || 'Staff'}</td><td className="px-3 py-2">{entry.actorRole}</td><td className="px-3 py-2"><span className="font-semibold">{entry.method}</span> {entry.resource}</td><td className="px-3 py-2">{entry.statusCode}</td></tr>)}</tbody></table>{!auditEntries.length && <p className="p-5 text-center text-sm text-stone-500">No activity found for these filters.</p>}</div>
+        <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-stone-50 text-xs"><tr>{['When', 'Staff member', 'Role', 'What happened', 'Result'].map((head) => <th key={head} className="px-3 py-2">{head}</th>)}</tr></thead><tbody>{auditEntries.map((entry) => <tr key={entry._id} className="border-t"><td className="whitespace-nowrap px-3 py-2">{new Date(entry.createdAt).toLocaleString()}</td><td className="px-3 py-2">{entry.actorName || 'Staff'}</td><td className="px-3 py-2 capitalize">{entry.actorRole}</td><td className="px-3 py-2">{auditAction(entry)}</td><td className="px-3 py-2"><span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700">{auditResult(entry.statusCode)}</span></td></tr>)}</tbody></table>{!auditEntries.length && <p className="p-5 text-center text-sm text-stone-500">No activity found for these filters.</p>}</div>
         {auditMeta.total > auditMeta.limit && <div className="mt-3 flex items-center justify-between text-xs"><button type="button" disabled={auditMeta.page <= 1} onClick={() => loadAudit(auditMeta.page - 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Previous</button><span>Page {auditMeta.page} · {auditMeta.total} events</span><button type="button" disabled={auditMeta.page * auditMeta.limit >= auditMeta.total} onClick={() => loadAudit(auditMeta.page + 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Next</button></div>}
       </details>
     </section>

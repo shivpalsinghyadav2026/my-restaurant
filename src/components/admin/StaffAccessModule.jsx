@@ -54,6 +54,7 @@ const normalizeStaff = (staff) => ({
   attendance: staff.attendance || 'Present',
   status: staff.status || 'Active',
   modulePermissions: Array.isArray(staff.modulePermissions) ? staff.modulePermissions : [],
+  canApplyDiscount: staff.canApplyDiscount === true,
 });
 const emptyStaff = {
   name: '',
@@ -165,6 +166,7 @@ const StaffAccessModule = ({ isOwner, user }) => {
     setError('');
     try {
       const { data } = await api.patch(`/orders/discount-permissions/${manager.id}`, {
+        accountType: manager.accountType || 'user',
         canApplyDiscount: enabled,
       });
       if (!data.success || !data.manager) {
@@ -317,8 +319,8 @@ const StaffAccessModule = ({ isOwner, user }) => {
             <div className="flex items-start gap-3">
               <ShieldCheck size={22} className="shrink-0 text-orange-700" />
               <div>
-                <h3 className="font-semibold text-stone-900">Backend order-discount permission</h3>
-                <p className="mt-1 text-sm text-stone-600">Only authorized Manager accounts can apply order discounts. This permission is saved by the backend.</p>
+                <h3 className="font-semibold text-stone-900">Manager bill-discount permission</h3>
+                <p className="mt-1 text-sm text-stone-600">Choose which Manager accounts can apply a discount to an order. This applies to both staff Manager accounts and Manager user accounts.</p>
               </div>
             </div>
             {managerLoading ? (
