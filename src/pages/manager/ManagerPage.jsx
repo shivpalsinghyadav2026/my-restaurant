@@ -22,7 +22,7 @@ const modulePages = {
 
 const ManagerPage = ({ module, user, managerPermissions }) => {
   if (module === 'overview') return <DashboardPage user={user} managerPermissions={managerPermissions} />;
-  if (module === 'staff') return <StaffAccessModule isOwner={false} />;
+  if (module === 'staff') return <StaffAccessModule isOwner={false} user={user} />;
   const ModulePage = modulePages[module];
   return ModulePage ? <ModulePage user={user} /> : <DashboardPage user={user} managerPermissions={managerPermissions} />;
 };

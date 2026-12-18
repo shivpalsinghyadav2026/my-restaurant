@@ -232,7 +232,7 @@ const AdminPanel = ({
           )}
         </div>
         <footer className="px-4 pb-6 text-center text-xs text-stone-400 sm:px-6 lg:px-8">
-          <span className="inline-flex items-center gap-1.5"><Coffee size={13} /> Orders, KOT, billing and menu/table data use the backend; other demo modules stay separate</span>
+          <span className="inline-flex items-center gap-1.5"><Coffee size={13} /> Restaurant operations are connected to this account</span>
         </footer>
       </div>
       {passwordOpen && (

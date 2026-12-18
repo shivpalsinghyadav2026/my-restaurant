@@ -7,11 +7,10 @@ import {
   getOrderHistory,
   listOrders,
   listOrderTransactions,
-  recordPayment,
   recordRefund,
 } from '../../services/orderApi';
 
-const METHODS = ['Cash', 'UPI', 'Card', 'Other', 'Credit / Due'];
+const METHODS = ['Cash', 'UPI', 'Card', 'Other'];
 const MONEY = (value) => `NPR ${Number(value || 0).toFixed(2)}`;
 const balanceOf = (order) => Math.max(
   0,
@@ -60,6 +59,9 @@ const BillingModule = ({ user }) => {
   const [restaurantName, setRestaurantName] = useState('');
   const [creditCustomers, setCreditCustomers] = useState([]);
   const [creditCustomerId, setCreditCustomerId] = useState('');
+  const [creditSearch, setCreditSearch] = useState('');
+  const [newCreditCustomer, setNewCreditCustomer] = useState(false);
+  const [creditCustomerForm, setCreditCustomerForm] = useState({ name: '', phone: '' });
   const paymentAttempt = useRef(null);
   const refundAttempt = useRef(null);
   const isOwner = user?.role === 'owner';
@@ -109,11 +111,17 @@ const BillingModule = ({ user }) => {
         if (active) setRestaurantName(data.restaurant?.restaurantName || '');
       })
       .catch(() => {});
-    api.get('/ledger/customers', { params: { limit: 100 } })
-      .then(({ data }) => { if (active) setCreditCustomers(data.customers || []); })
-      .catch(() => {});
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      api.get('/ledger/customers', { params: { limit: 100, search: creditSearch.trim() || undefined, status: 'Active' } })
+        .then(({ data }) => setCreditCustomers(data.customers || []))
+        .catch(() => {});
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [creditSearch]);
 
   const selectedOrder = orders.find((order) => order._id === selectedId) || null;
   const visibleOrders = useMemo(() => orders.filter((order) => {
@@ -130,6 +138,10 @@ const BillingModule = ({ user }) => {
     setAmount(String(tab === 'refunds' ? refundableOf(order) : balanceOf(order)));
     setMethod('Cash');
     setReference('');
+    setCreditCustomerId('');
+    setCreditSearch('');
+    setNewCreditCustomer(false);
+    setCreditCustomerForm({ name: '', phone: '' });
     setRefundReason('');
     setHistory(null);
     setError('');
@@ -161,49 +173,40 @@ const BillingModule = ({ user }) => {
     event.preventDefault();
     if (!selectedOrder) return;
     const numericAmount = Number(amount);
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > balanceOf(selectedOrder)) {
-      setError(`Enter an amount greater than zero and no more than the remaining balance (${MONEY(balanceOf(selectedOrder))}).`);
+    if (!Number.isFinite(numericAmount) || numericAmount < 0 || numericAmount > balanceOf(selectedOrder)) {
+      setError(`Enter an amount from zero up to the remaining balance (${MONEY(balanceOf(selectedOrder))}).`);
       return;
     }
-    if (method === 'Credit / Due') {
-      if (!creditCustomerId) {
-        setError('Select a credit customer.');
-        return;
-      }
-      setSubmitting(true);
-      setError('');
-      setNotice('');
-      try {
-        await api.post('/ledger/credit-sale', {
-          customerId: creditCustomerId,
-          orderId: selectedOrder._id,
-          amount: numericAmount,
-          allowOverLimit: isOwner,
-        });
-        setCreditCustomerId('');
-        setNotice('Credit sale recorded in the customer ledger.');
-        await loadOrders(page);
-      } catch (err) {
-        setError(errorMessage(err));
-      } finally {
-        setSubmitting(false);
-      }
+    const dueAmount = Math.max(0, balanceOf(selectedOrder) - numericAmount);
+    if (dueAmount > 0 && !creditCustomerId && (!creditCustomerForm.name.trim() || !creditCustomerForm.phone.trim())) {
+      setError('Remaining due needs a saved customer or a new customer name and mobile number.');
       return;
     }
-
-    const payload = { amount: numericAmount, method, ...(reference.trim() ? { reference: reference.trim() } : {}) };
+    const payload = {
+      orderId: selectedOrder._id,
+      receivedAmount: numericAmount,
+      paymentMode: method,
+      ...(reference.trim() ? { reference: reference.trim() } : {}),
+      ...(creditCustomerId ? { customerId: creditCustomerId } : {}),
+      ...(!creditCustomerId && creditCustomerForm.name.trim() ? { customer: creditCustomerForm } : {}),
+      ...(isOwner ? { allowOverLimit: true } : {}),
+    };
     const signature = JSON.stringify([selectedOrder._id, payload]);
     const idempotencyKey = rememberAttempt(paymentAttempt, signature, 'payment');
     setSubmitting(true);
     setError('');
     setNotice('');
     try {
-      const result = await recordPayment(selectedOrder._id, payload, idempotencyKey);
+      const { data: result } = await api.post('/ledger/settle-order', payload, { headers: { 'Idempotency-Key': idempotencyKey } });
       paymentAttempt.current = null;
       setAmount(String(balanceOf(result.order)));
       setReference('');
-      setNotice(`${result.transaction.kind} recorded: ${MONEY(result.transaction.amount)}. ${result.order.paymentStatus} balance.`);
-      await Promise.all([loadOrders(page), loadHistory(selectedOrder)]);
+      setCreditCustomerId('');
+      setCreditSearch('');
+      setNewCreditCustomer(false);
+      setCreditCustomerForm({ name: '', phone: '' });
+      setNotice(`Payment recorded: ${MONEY(numericAmount)} received${result.due > 0 ? ` · ${MONEY(result.due)} added to ${result.customer?.name}'s customer ledger` : ''}.`);
+      await Promise.all([loadOrders(page), ...(result.customer ? [api.get('/ledger/customers', { params: { limit: 100 } }).then(({ data }) => setCreditCustomers(data.customers || []))] : [])]);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -269,14 +272,14 @@ const BillingModule = ({ user }) => {
     `).join('');
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(order.orderNumber)}</title>
       <style>@page{size:80mm auto;margin:0}body{font:12px monospace;margin:0;color:#111}.receipt{width:80mm;padding:6mm;box-sizing:border-box}.brand{text-align:center;font:bold 18px monospace}.brand-sub{text-align:center;font-size:10px}.receipt-meta{text-align:center}table{width:100%;border-collapse:collapse}td{padding:5px 0;vertical-align:top}td:last-child{text-align:right}small{display:block;color:#666}.rule{border-top:1px dashed #333;margin:9px 0}.total{font-weight:bold;font-size:15px}</style>
-        </head><body><main class="receipt"><div class="brand">${escapeHtml(restaurantName || 'Restaurant')}</div><div class="brand-sub">TAX INVOICE / RECEIPT</div><p class="receipt-meta">${escapeHtml(order.orderNumber)} · ${escapeHtml(order.orderType === 'takeaway' ? 'Takeaway' : `Table ${order.tableNumber || ''}`)}<br>${escapeHtml(new Date(order.createdAt).toLocaleString())}</p><div class="rule"></div><table>${rows}</table><div class="rule"></div><table>
+        </head><body><main class="receipt"><div class="brand">${escapeHtml(restaurantName || 'Restaurant')}</div><div class="brand-sub">TAX INVOICE / RECEIPT</div><p class="receipt-meta">${escapeHtml(order.orderNumber)} · ${escapeHtml(order.orderType === 'takeaway' ? 'Takeaway' : `Table ${order.tableNumber || ''}`)}<br>${escapeHtml(order.customerName || 'Guest')}${order.customerPhone ? ` · ${escapeHtml(order.customerPhone)}` : ''}<br>${escapeHtml(new Date(order.createdAt).toLocaleString())}</p><div class="rule"></div><table>${rows}</table><div class="rule"></div><table>
       <tr><td>Subtotal</td><td>${MONEY(order.subtotal)}</td></tr>
       <tr><td>Discount</td><td>−${MONEY(order.discountAmount)}</td></tr>
       <tr><td>Tax (${Number(order.taxRate).toFixed(2)}%)</td><td>${MONEY(order.taxAmount)}</td></tr>
       <tr class="total"><td>Total</td><td>${MONEY(order.grandTotal)}</td></tr>
       <tr><td>Paid</td><td>${MONEY(order.amountPaid)}</td></tr>
       <tr><td>Refunded</td><td>${MONEY(order.amountRefunded)}</td></tr>
-      <tr><td>Balance</td><td>${MONEY(balanceOf(order))}</td></tr></table></main></body></html>`;
+      <tr><td>${order.creditSaleRecorded ? 'Due in customer ledger' : 'Balance'}</td><td>${MONEY(balanceOf(order))}</td></tr></table></main></body></html>`;
     popup.document.open();
     popup.document.write(html);
     popup.document.close();
@@ -288,7 +291,7 @@ const BillingModule = ({ user }) => {
     <section>
       <SectionHeading title="Billing & payments" description="Record backend payments and refunds; totals are never recalculated in the browser." />
       <div className="mb-5 inline-flex rounded-full border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-800">
-        Live backend billing · legacy koppee-pos bills remain separate
+        Payments and refunds are recorded against restaurant orders
       </div>
       {notice && <p role="status" className="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
       {error && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
@@ -322,7 +325,8 @@ const BillingModule = ({ user }) => {
                   <span>
                     <b className="block text-sm">{order.orderNumber} · {order.orderType === 'takeaway' ? 'Takeaway' : `Table ${order.tableNumber || '—'}`}</b>
                     <span className="mt-1 block text-xs text-stone-500">{order.customerName || 'Guest'} · {new Date(order.createdAt).toLocaleString()}</span>
-                    {order.billRequestedAt && <span className="mt-1 inline-block rounded bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-900">Bill requested</span>}
+            {order.billRequestedAt && <span className="mt-1 inline-block rounded bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-900">Bill requested</span>}
+                    {order.creditSaleRecorded && <span className="mt-1 inline-block rounded bg-blue-50 px-2 py-1 text-[10px] font-semibold text-blue-800">Customer ledger · {order.customerName || 'Customer'}</span>}
                   </span>
                   <StatusBadge status={order.paymentStatus} />
                 </span>
@@ -367,14 +371,19 @@ const BillingModule = ({ user }) => {
                 <dt>Paid</dt><dd className="text-right">{MONEY(selectedOrder.amountPaid)}</dd>
                 <dt>Refunded</dt><dd className="text-right">{MONEY(selectedOrder.amountRefunded)}</dd>
                 <dt className="font-semibold">Remaining balance</dt><dd className="text-right font-semibold">{MONEY(balanceOf(selectedOrder))}</dd>
+                {selectedOrder.creditSaleRecorded && <><dt>Customer ledger due</dt><dd className="text-right">{MONEY(balanceOf(selectedOrder))}</dd></>}
               </dl>
 
               {tab === 'payments' && balanceOf(selectedOrder) > 0 && selectedOrder.status !== 'Cancelled' && (
-                <form onSubmit={submitPayment} className="space-y-3 border-t pt-4">
+                selectedOrder.creditSaleRecorded ? (
+                  <p className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+                    This remaining balance belongs to {selectedOrder.customerName || 'the saved customer'} in the customer ledger. Record later collections from the Ledger module so the bill and customer due stay in sync.
+                  </p>
+                ) : <form onSubmit={submitPayment} className="space-y-3 border-t pt-4">
                   <h4 className="flex items-center gap-2 text-sm font-semibold"><CreditCard size={16} /> Add payment</h4>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="text-xs font-semibold text-stone-600">Amount<RequiredMark />
-                      <input type="number" min="0.01" max={balanceOf(selectedOrder)} step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2.5 text-sm font-normal" />
+                    <label className="text-xs font-semibold text-stone-600">Received now (NPR)<RequiredMark />
+                      <input type="number" min="0" max={balanceOf(selectedOrder)} step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2.5 text-sm font-normal" />
                     </label>
                     <label className="text-xs font-semibold text-stone-600">Method<RequiredMark />
                       <select value={method} onChange={(event) => setMethod(event.target.value)} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2.5 text-sm font-normal">
@@ -382,18 +391,34 @@ const BillingModule = ({ user }) => {
                       </select>
                     </label>
                   </div>
-                  {method === 'Credit / Due' && (
-                    <label className="block text-xs font-semibold text-stone-600">Credit customer<RequiredMark />
-                      <select required value={creditCustomerId} onChange={(event) => setCreditCustomerId(event.target.value)} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2.5 text-sm font-normal">
-                        <option value="">Select customer</option>
-                        {creditCustomers.map((customer) => <option key={customer._id} value={customer._id}>{customer.name} · {customer.phone}</option>)}
-                      </select>
-                    </label>
+                  {Math.max(0, balanceOf(selectedOrder) - Number(amount || 0)) > 0 && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                      <p className="text-sm font-semibold text-amber-950">Remaining due: {MONEY(Math.max(0, balanceOf(selectedOrder) - Number(amount || 0)))}</p>
+                      <p className="mt-1 text-xs text-amber-900">Choose an existing customer or add them now to record this due in the customer ledger.</p>
+                      {!newCreditCustomer ? (
+                        <div className="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
+                          <div>
+                            <input aria-label="Search saved credit customers" value={creditSearch} onChange={(event) => setCreditSearch(event.target.value)} placeholder="Find customer by name or phone" className="mb-2 w-full rounded-lg border bg-white px-3 py-2 text-sm" />
+                            <select required value={creditCustomerId} onChange={(event) => setCreditCustomerId(event.target.value)} className="w-full rounded-lg border bg-white px-3 py-2.5 text-sm">
+                              <option value="">Select customer</option>
+                              {creditCustomers.filter((customer) => `${customer.name} ${customer.phone}`.toLowerCase().includes(creditSearch.trim().toLowerCase())).map((customer) => <option key={customer._id} value={customer._id}>{customer.name} · {customer.phone} · Due {MONEY(customer.totalDue)}</option>)}
+                            </select>
+                          </div>
+                          <button type="button" onClick={() => { setNewCreditCustomer(true); setCreditCustomerId(''); }} className="self-end rounded-lg border border-amber-300 bg-white px-3 py-2.5 text-xs font-semibold">+ New customer</button>
+                        </div>
+                      ) : (
+                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          <input required value={creditCustomerForm.name} onChange={(event) => setCreditCustomerForm((current) => ({ ...current, name: event.target.value.replace(/[^\p{L}\p{M}\s.'’\-]/gu, '') }))} placeholder="Customer name" className="rounded-lg border bg-white px-3 py-2.5 text-sm" />
+                          <input required inputMode="numeric" maxLength={10} value={creditCustomerForm.phone} onChange={(event) => setCreditCustomerForm((current) => ({ ...current, phone: event.target.value.replace(/\D/g, '').slice(0, 10) }))} placeholder="10-digit Nepal mobile" className="rounded-lg border bg-white px-3 py-2.5 text-sm" />
+                          <button type="button" onClick={() => { setNewCreditCustomer(false); setCreditCustomerForm({ name: '', phone: '' }); }} className="justify-self-start text-xs font-semibold text-stone-600">Choose a saved customer</button>
+                        </div>
+                      )}
+                    </div>
                   )}
                   <label className="block text-xs font-semibold text-stone-600">Reference (optional)
                     <input maxLength={200} value={reference} onChange={(event) => setReference(event.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2.5 text-sm font-normal" />
                   </label>
-                  <button type="submit" disabled={submitting} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+                  <button type="submit" disabled={submitting || selectedOrder.creditSaleRecorded} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
                     {submitting ? <RefreshCw size={15} className="animate-spin" /> : <CreditCard size={15} />}
                     {submitting ? 'Recording...' : 'Record payment'}
                   </button>

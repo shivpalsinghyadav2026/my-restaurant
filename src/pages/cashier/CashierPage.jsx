@@ -1,10 +1,12 @@
 import DashboardPage from '../shared/DashboardPage';
 import BillingModule from '../../components/cashier/BillingModule';
 import OrdersModule from '../../components/waiter/OrdersModule';
+import LedgerModule from '../../components/admin/LedgerModule';
 
 const modulePages = {
   orders: OrdersModule,
   billing: BillingModule,
+  ledger: LedgerModule,
 };
 
 const CashierPage = ({ module, user, managerPermissions }) => {

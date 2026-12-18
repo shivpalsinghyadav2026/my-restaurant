@@ -68,6 +68,11 @@ const emptyStaff = {
   attendance: 'Present',
   status: 'Active',
 };
+const todayInNepal = () => {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+};
 
 const roleStyle = {
   'Manager · Sub Admin': 'bg-violet-50 text-violet-700',
@@ -78,7 +83,7 @@ const roleStyle = {
   Kitchen: 'bg-orange-50 text-orange-700',
 };
 
-const StaffAccessModule = ({ isOwner }) => {
+const StaffAccessModule = ({ isOwner, user }) => {
   const [teamMembers, setTeamMembers] = useState([]);
   const [form, setForm] = useState(emptyStaff);
   const [editingId, setEditingId] = useState(null);
@@ -90,14 +95,20 @@ const StaffAccessModule = ({ isOwner }) => {
   const [managers, setManagers] = useState([]);
   const [managerLoading, setManagerLoading] = useState(isOwner);
   const [savingManagerId, setSavingManagerId] = useState('');
-  const [loadingStaff, setLoadingStaff] = useState(isOwner);
+  const [loadingStaff, setLoadingStaff] = useState(false);
   const [credentials, setCredentials] = useState(null);
   const [moduleDrafts, setModuleDrafts] = useState({});
+  const [attendanceDate, setAttendanceDate] = useState(todayInNepal);
+  const [attendanceRows, setAttendanceRows] = useState([]);
+  const [attendanceLoading, setAttendanceLoading] = useState(false);
+  const [attendanceSaving, setAttendanceSaving] = useState({});
+  const canViewTeam = isOwner || (user?.role === 'manager' && user?.modulePermissions?.includes('staff'));
 
   useEffect(() => {
-    if (!isOwner) return undefined;
+    if (!canViewTeam) return undefined;
     let active = true;
-    api.get('/staff')
+    setLoadingStaff(true);
+    api.get(isOwner ? '/staff' : '/staff/directory')
       .then(({ data }) => {
         if (!data.success || !Array.isArray(data.staff)) throw new Error(data.message || 'Staff could not be loaded.');
         if (active) {
@@ -111,7 +122,28 @@ const StaffAccessModule = ({ isOwner }) => {
       .catch((err) => { if (active) setError(errorMessage(err)); })
       .finally(() => { if (active) setLoadingStaff(false); });
     return () => { active = false; };
-  }, [isOwner]);
+  }, [isOwner, canViewTeam]);
+
+  useEffect(() => {
+    if (!isOwner) return undefined;
+    let active = true;
+    setAttendanceLoading(true);
+    api.get('/staff/attendance', { params: { date: attendanceDate } })
+      .then(({ data }) => { if (active) setAttendanceRows(data.attendance || []); })
+      .catch((err) => { if (active) setError(errorMessage(err)); })
+      .finally(() => { if (active) setAttendanceLoading(false); });
+    return () => { active = false; };
+  }, [isOwner, attendanceDate]);
+
+  const updateAttendance = async (staffId, status) => {
+    setAttendanceSaving((current) => ({ ...current, [staffId]: true }));
+    setError('');
+    try {
+      const { data } = await api.put('/staff/attendance', { staffId, date: attendanceDate, status });
+      setAttendanceRows((current) => current.map((row) => row.staffId === staffId ? { ...row, status: data.attendance.status, markedAt: data.attendance.updatedAt } : row));
+    } catch (err) { setError(errorMessage(err)); }
+    finally { setAttendanceSaving((current) => ({ ...current, [staffId]: false })); }
+  };
 
   useEffect(() => {
     if (!isOwner) return undefined;
@@ -178,10 +210,17 @@ const StaffAccessModule = ({ isOwner }) => {
       || !form.salary
       || !form.role
       || !form.shift
-      || !form.attendance
       || !form.status
     ) {
       setError('Please complete all required fields.');
+      return;
+    }
+    if (!/^[\p{L}\p{M}][\p{L}\p{M}\s.'’\-]*$/u.test(form.name.trim())) {
+      setError('Enter a valid name using letters only.');
+      return;
+    }
+    if (!/^(?:96[12]|97[02456]|98[0124568])\d{7}$/.test(form.phone.trim())) {
+      setError('Enter a valid 10-digit Nepal mobile number.');
       return;
     }
     const payload = {
@@ -194,7 +233,6 @@ const StaffAccessModule = ({ isOwner }) => {
       monthlySalary: Number(form.salary),
       role: roleApiValue(displayRole(form.role)),
       shift: form.shift,
-      attendance: form.attendance,
       status: form.status,
     };
     setError('');
@@ -254,14 +292,14 @@ const StaffAccessModule = ({ isOwner }) => {
     return text.includes(query.toLowerCase()) && (roleFilter === 'All' || member.role === roleFilter);
   }), [teamMembers, query, roleFilter]);
 
-  const presentCount = teamMembers.filter((member) => member.attendance === 'Present').length;
-  const managerCount = teamMembers.filter((member) => member.role === 'Manager · Sub Admin').length;
+  const presentCount = attendanceRows.filter((row) => row.status === 'Present').length;
+  const managerCount = teamMembers.filter((member) => member.role === 'Manager').length;
 
   return (
     <section>
       <SectionHeading
         title="Staff & access"
-        description={isOwner ? 'Control backend Manager discount access and review the separate staff demo directory.' : 'Team directory · backend role access is enforced by account permissions.'}
+        description={isOwner ? 'Manage staff accounts, manager access and daily attendance.' : 'Read-only staff directory for the modules assigned to you.'}
       />
       {error && !showForm && (
         <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
@@ -272,7 +310,7 @@ const StaffAccessModule = ({ isOwner }) => {
           <div className="mb-5 grid gap-4 sm:grid-cols-3">
             <SummaryTile label="Total staff" value={teamMembers.length} tone="blue" />
             <SummaryTile label="Sub-admins" value={managerCount} tone="orange" />
-            <SummaryTile label="Present today" value={`${presentCount} / ${teamMembers.length}`} tone="green" />
+            <SummaryTile label={attendanceDate === todayInNepal() ? 'Present today' : `Present · ${attendanceDate}`} value={`${presentCount} / ${attendanceRows.length}`} tone="green" />
           </div>
 
           <div className="mb-6 rounded-2xl border border-orange-200 bg-white p-5">
@@ -328,7 +366,7 @@ const StaffAccessModule = ({ isOwner }) => {
                       <button type="button" onClick={() => submitModulePermissions(manager)} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white">Submit</button>
                     </div>
                     <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                      {managerAccess.filter((permission) => permission.id !== 'staff').map((permission) => {
+                      {managerAccess.map((permission) => {
                         const selected = (moduleDrafts[manager.id] || []).includes(permission.id);
                         return (
                           <label key={permission.id} className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-stone-100 bg-white p-3">
@@ -347,6 +385,32 @@ const StaffAccessModule = ({ isOwner }) => {
             )}
           </div>
         </>
+      )}
+
+      {isOwner && (
+        <section className="mb-6 rounded-2xl border border-emerald-200 bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-semibold text-stone-900">Daily attendance</h3>
+              <p className="mt-1 text-sm text-stone-500">Mark each active staff member once per Nepal calendar day. Past dates are read-only.</p>
+            </div>
+            <label className="text-xs font-semibold text-stone-600">Attendance date
+              <input type="date" max={todayInNepal()} value={attendanceDate} onChange={(event) => setAttendanceDate(event.target.value)} className="ml-2 rounded-lg border px-3 py-2 text-sm font-normal" />
+            </label>
+          </div>
+          {attendanceLoading ? <p role="status" className="mt-4 text-sm text-stone-500">Loading attendance...</p> : attendanceRows.length === 0 ? <p className="mt-4 rounded-lg bg-stone-50 p-4 text-sm text-stone-500">No active staff members for this date.</p> : (
+            <div className="mt-4 divide-y rounded-xl border">
+              {attendanceRows.map((row) => (
+                <div key={row.staffId} className="flex flex-wrap items-center justify-between gap-3 px-3 py-3">
+                  <div><p className="text-sm font-semibold text-stone-800">{row.fullName}</p><p className="text-xs text-stone-500">{row.employeeId} · {displayRole(row.role)} · {row.shift}</p></div>
+                  <select aria-label={`Attendance for ${row.fullName}`} disabled={attendanceDate !== todayInNepal() || attendanceSaving[row.staffId]} value={row.status} onChange={(event) => updateAttendance(row.staffId, event.target.value)} className="rounded-lg border bg-white px-3 py-2 text-sm disabled:bg-stone-100">
+                    <option value="">Not marked</option><option>Present</option><option>Absent</option><option>On leave</option>
+                  </select>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       )}
 
       <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
@@ -400,8 +464,17 @@ const StaffAccessModule = ({ isOwner }) => {
                   <input
                     required={required}
                     type={type}
+                    inputMode={key === 'phone' ? 'numeric' : undefined}
+                    maxLength={key === 'phone' ? 10 : key === 'name' ? 100 : undefined}
                     value={form[key]}
-                    onChange={(event) => setForm((current) => ({ ...current, [key]: event.target.value }))}
+                    onChange={(event) => setForm((current) => ({
+                      ...current,
+                      [key]: key === 'phone'
+                        ? event.target.value.replace(/\D/g, '').slice(0, 10)
+                        : key === 'name'
+                          ? event.target.value.replace(/[^\p{L}\p{M}\s.'’\-]/gu, '')
+                          : event.target.value,
+                    }))}
                     className="mt-1.5 w-full rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm text-stone-800"
                   />
                 </label>
@@ -409,7 +482,6 @@ const StaffAccessModule = ({ isOwner }) => {
               {[
                 ['role', 'Role', roleOptions, true],
                 ['shift', 'Shift', ['Morning', 'Evening', 'Night'], true],
-                ['attendance', 'Today attendance', ['Present', 'Absent', 'On leave'], true],
                 ['status', 'Staff status', ['Active', 'Inactive'], true],
               ].map(([key, label, options, required]) => (
                 <label key={key} className="text-xs font-semibold text-stone-500">
@@ -451,15 +523,15 @@ const StaffAccessModule = ({ isOwner }) => {
                 <div className="mt-4 grid gap-2 text-xs text-stone-600 sm:grid-cols-2">
                   <p className="flex items-center gap-2"><Phone size={14} /> {member.phone}</p>
                   <p className="flex items-center gap-2"><Mail size={14} /> {member.email || 'No email'}</p>
-                  <p className="flex items-center gap-2"><CalendarDays size={14} /> Joined {member.joiningDate || '—'}</p>
-                  <p className="flex items-center gap-2"><Briefcase size={14} /> {currency(Number(member.salary || 0))} / month</p>
+                  {isOwner && <p className="flex items-center gap-2"><CalendarDays size={14} /> Joined {member.joiningDate || '—'}</p>}
+                  {isOwner && <p className="flex items-center gap-2"><Briefcase size={14} /> {currency(Number(member.salary || 0))} / month</p>}
                 </div>
 
                 {expanded && (
                   <div className="mt-4 rounded-xl border border-stone-200 bg-white p-3 text-xs text-stone-600">
-                    <p className="flex items-start gap-2"><MapPin size={14} className="mt-0.5 shrink-0" /> {member.address || 'Address not added'}</p>
+                    {isOwner && <p className="flex items-start gap-2"><MapPin size={14} className="mt-0.5 shrink-0" /> {member.address || 'Address not added'}</p>}
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <span className="rounded-full bg-green-50 px-2.5 py-1 text-green-700">{member.attendance}</span>
+                      {isOwner && <span className="rounded-full bg-green-50 px-2.5 py-1 text-green-700">{attendanceRows.find((row) => row.staffId === member.id)?.status || 'Attendance not marked'}</span>}
                       <span className="rounded-full bg-stone-100 px-2.5 py-1">{member.status}</span>
                     </div>
                   </div>

@@ -333,7 +333,7 @@ const OrdersModule = ({ user }) => {
     <section>
       <SectionHeading title="Orders & KOT" description="Live restaurant orders. Totals and item prices come from the backend." />
       <div className="mb-5 inline-flex rounded-full border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-semibold text-green-800">
-        Live backend data · sample orders in koppee-pos are kept separate
+        Orders update from the restaurant workspace
       </div>
 
       {owner && (

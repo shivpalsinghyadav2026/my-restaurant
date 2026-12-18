@@ -1,18 +1,47 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Bell, Menu, Search } from 'lucide-react';
-import { getTableNumber, usePos } from '../../store/PosStore';
+import api from '../../services/api';
 
 const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar, restaurantName }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [query, setQuery] = useState('');
-  const { late, billRequests, outOfStock, tables } = usePos();
-  const notifications = [
-    ...late.map((order) => `Kitchen late order: ${order.id} · Table ${order.tableNumber || getTableNumber(tables, order.tableId)}`),
-    ...billRequests.map((order) => `Bill pending: Table ${order.tableNumber || getTableNumber(tables, order.tableId)}`),
-    ...outOfStock.map((name) => `Low stock / out of stock: ${name}`),
-    'Staff attendance alert: 2 staff members absent',
-  ];
+  const [notifications, setNotifications] = useState([]);
+  const loadNotifications = useCallback(async () => {
+    const role = String(user?.role || '').toLowerCase();
+    const requests = [];
+    if (role === 'kitchen') {
+      requests.push(api.get('/kitchen-tickets?limit=20').then(({ data }) => (data.tickets || []).map((ticket) => ({
+        id: `kot-${ticket._id}`,
+        text: `${ticket.status} KOT · ${ticket.orderNumber || 'Order'}${ticket.tableNumber ? ` · Table ${ticket.tableNumber}` : ''}`,
+      }))));
+    } else {
+      requests.push(api.get('/orders?active=true&limit=20').then(({ data }) => (data.orders || []).filter((order) => !['Served', 'Cancelled'].includes(order.status)).map((order) => ({
+        id: `order-${order._id}`,
+        text: `${order.status} order · ${order.orderNumber}${order.tableNumber ? ` · Table ${order.tableNumber}` : ''}${order.billRequestedAt ? ' · Bill requested' : ''}`,
+      }))));
+    }
+    if (role === 'owner' || (role === 'manager' && user?.modulePermissions?.includes('inventory'))) {
+      requests.push(api.get('/inventory/low-stock').then(({ data }) => (data.materials || data.items || []).map((item) => ({
+        id: `stock-${item._id}`,
+        text: `Low stock · ${item.name}`,
+      }))));
+    }
+    const settled = await Promise.allSettled(requests);
+    setNotifications(settled.flatMap((result) => result.status === 'fulfilled' ? result.value : []).slice(0, 20));
+  }, [user]);
+  useEffect(() => {
+    loadNotifications();
+    const refresh = () => loadNotifications();
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('pos:refresh', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pos:refresh', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [loadNotifications]);
   const searchResults = modules.filter((module) => module.label.toLowerCase().includes(query.toLowerCase()));
 
   return (
@@ -33,10 +62,6 @@ const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar, re
     </div>
 
     <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-      <div className="hidden items-center gap-2 rounded-full bg-green-50 px-3 py-1.5 text-xs font-medium text-green-700 sm:flex">
-        <span className="h-2 w-2 rounded-full bg-green-500" />
-        Demo modules
-      </div>
       <div className="relative hidden sm:block">
         <button
           type="button"
@@ -89,11 +114,15 @@ const AdminTopbar = ({ title, user, modules, onSelectModule, onToggleSidebar, re
         </button>
         {showNotifications && (
           <div className="absolute right-0 top-12 w-[min(22rem,calc(100vw-2rem))] rounded-2xl border border-stone-200 bg-white p-3 shadow-xl">
-            <p className="px-2 pb-2 text-sm font-semibold text-stone-900">Demo workspace notices</p>
+            <div className="flex items-center justify-between px-2 pb-2">
+              <p className="text-sm font-semibold text-stone-900">Notifications</p>
+              <button type="button" onClick={loadNotifications} className="text-xs font-medium text-orange-700">Refresh</button>
+            </div>
             <div className="max-h-72 overflow-y-auto">
               {notifications.map((notification) => (
-                <p key={notification} className="border-t border-stone-100 px-2 py-3 text-xs leading-5 text-stone-600">{notification}</p>
+                <p key={notification.id} className="border-t border-stone-100 px-2 py-3 text-xs leading-5 text-stone-600">{notification.text}</p>
               ))}
+              {notifications.length === 0 && <p className="border-t border-stone-100 px-2 py-4 text-xs text-stone-500">No new notifications.</p>}
             </div>
           </div>
         )}

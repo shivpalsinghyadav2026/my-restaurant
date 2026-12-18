@@ -1,1 +1,1 @@
-export const cashierModuleIds = ['overview', 'orders', 'billing'];
+export const cashierModuleIds = ['overview', 'orders', 'billing', 'ledger'];

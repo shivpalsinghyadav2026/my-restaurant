@@ -24,27 +24,32 @@ const DashboardPage = ({ user, managerPermissions }) => {
   }, [loadSummary]);
   const owner = user.role === 'owner';
   const mgr = user.role === 'manager';
+  const waiter = user.role === 'waiter';
+  const kitchen = user.role === 'kitchen';
   const showSales = owner || (mgr && (Array.isArray(managerPermissions) ? managerPermissions.includes('reports') : managerPermissions?.reports)) || user.role === 'cashier';
   const weekly = summary?.weeklySales || [];
   const max = Math.max(1, ...weekly.map((item) => item.sales || 0));
   const metrics = [
     showSales && { label: "Today's sales", value: currency(summary?.todaySales || 0), note: `${summary?.todayBills || 0} bills today`, Icon: CircleDollarSign, tone: 'green' },
-    showSales && { label: "Today's profit", value: currency(summary?.profit || 0), note: 'Real expenses deducted', Icon: CircleDollarSign, tone: 'orange' },
-    { label: 'Open orders', value: summary?.openOrders || 0, note: `${summary?.lateOrders || 0} running late`, Icon: ClipboardList, tone: 'blue' },
-    { label: 'Active tables', value: summary?.activeTables || 0, note: 'Currently occupied', Icon: Utensils, tone: 'orange' },
+    showSales && { label: 'Recorded expenses today', value: currency(summary?.todayExpenses || 0), note: 'Saved expense entries', Icon: CircleDollarSign, tone: 'orange' },
+    waiter && { label: 'Orders you served today', value: summary?.waiterServedToday || 0, note: 'Based on your serve status updates', Icon: ClipboardList, tone: 'green' },
+    !kitchen && { label: 'Open orders', value: summary?.openOrders || 0, note: `${summary?.lateOrders || 0} running late`, Icon: ClipboardList, tone: 'blue' },
+    !kitchen && { label: 'Active tables', value: summary?.activeTables || 0, note: 'Currently occupied', Icon: Utensils, tone: 'orange' },
     { label: 'Kitchen tickets', value: summary?.kitchenActivity || 0, note: 'Pending, preparing or ready', Icon: CookingPot, tone: 'amber' },
-    { label: 'Pending bill requests', value: summary?.billRequests || 0, note: 'Waiting for cashier', Icon: BellRing, tone: 'blue' },
-    { label: 'Pending payments', value: summary?.pendingPayments || 0, note: 'Unpaid or partial', Icon: CreditCard, tone: 'orange' },
+    !kitchen && { label: 'Pending bill requests', value: summary?.billRequests || 0, note: 'Waiting for cashier', Icon: BellRing, tone: 'blue' },
+    !waiter && !kitchen && { label: 'Pending payments', value: summary?.pendingPayments || 0, note: 'Unpaid or partial', Icon: CreditCard, tone: 'orange' },
   ].filter(Boolean);
 
   return (
     <div className="space-y-6">
       {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-      <div><p className="text-sm text-stone-500">Live restaurant status.</p><h2 className="mt-1 text-xl font-semibold text-stone-900">Welcome, {user.name}</h2></div>
+      <div><p className="text-sm text-stone-500">Live restaurant status.</p><h2 className="mt-1 text-xl font-semibold text-stone-900">Welcome, {user.name}</h2>{showSales && <p className="mt-1 text-xs text-stone-500">Sales are order totals and include unpaid or due bills.</p>}</div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{metrics.map((m) => <MetricCard key={m.label} {...m} />)}</div>
       <section className="rounded-2xl border border-stone-200 bg-white p-5">
         <h3 className="mb-3 flex items-center gap-2 font-semibold"><BellRing size={18} /> Notifications</h3>
-        {(summary?.lateOrders || 0) > 0 ? <p className="flex items-center gap-2 text-sm"><AlertTriangle size={14} className="text-amber-600" />{summary.lateOrders} orders running late</p> : <p className="text-sm text-stone-500">All clear.</p>}
+        {kitchen
+          ? (summary?.kitchenActivity || 0) > 0 ? <p className="flex items-center gap-2 text-sm"><AlertTriangle size={14} className="text-amber-600" />{summary.kitchenActivity} kitchen tickets need attention</p> : <p className="text-sm text-stone-500">All clear.</p>
+          : (summary?.lateOrders || 0) > 0 ? <p className="flex items-center gap-2 text-sm"><AlertTriangle size={14} className="text-amber-600" />{summary.lateOrders} orders running late</p> : <p className="text-sm text-stone-500">All clear.</p>}
         {summary?.topItem && <p className="mt-3 text-sm text-stone-600">Top selling item: <b>{summary.topItem}</b></p>}
       </section>
       {showSales && <section className="rounded-2xl border border-stone-200 bg-white p-5">

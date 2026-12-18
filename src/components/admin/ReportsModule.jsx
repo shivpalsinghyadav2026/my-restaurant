@@ -76,7 +76,8 @@ const ReportsModule = () => {
         <div className="grid gap-4 sm:grid-cols-3">
           <SummaryTile label="Gross sales" value={`NPR ${Number(sales?.totals?.sales || 0).toLocaleString('en-NP')}`} tone="green" />
           <SummaryTile label="Orders served" value={sales?.totals?.orderCount || 0} tone="blue" />
-          <SummaryTile label="Profit" value={`NPR ${Number(profit?.profit || 0).toLocaleString('en-NP')}`} tone="orange" />
+          <SummaryTile label="Estimated result" value={`NPR ${Number(profit?.profit || 0).toLocaleString('en-NP')}`} tone="orange" />
+          <p className="text-xs text-stone-500 sm:col-span-3">Calculated as order sales less recorded expenses. Unpaid bills are included as sales; inventory usage is not yet costed per menu item.</p>
         </div>
         <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
           <h3 className="font-semibold text-stone-900">Sales</h3>
