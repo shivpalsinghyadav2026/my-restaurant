@@ -14,7 +14,6 @@ import api from './services/api';
 import Footer from './components/Footer';
 import About from './pages/About';
 import Home from './pages/Home';
-import Menu from './pages/Menu';
 import NotFound from './pages/NotFound';
 import Services from './pages/Services';
 
@@ -138,9 +137,8 @@ function AppContent() {
       {showPublicLayout && <Navbar onLoginClick={() => setIsLoginOpen(true)} />}
       <main>
         <Routes>
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<Home onLoginClick={() => setIsLoginOpen(true)} />} />
           <Route path="/about" element={<About />} />
-          <Route path="/menu" element={<Menu />} />
           <Route path="/services" element={<Services />} />
           <Route path="/super-admin" element={<Suspense fallback={<p className="p-8 text-center text-sm text-stone-500">Loading admin panel...</p>}><SuperAdmin /></Suspense>} />
           <Route
@@ -159,7 +157,7 @@ function AppContent() {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>
-      {showPublicLayout && <Footer />}
+      {showPublicLayout && <Footer onLoginClick={() => setIsLoginOpen(true)} />}
       {isLoginOpen && (
         <LoginModal
           isOpen={isLoginOpen}

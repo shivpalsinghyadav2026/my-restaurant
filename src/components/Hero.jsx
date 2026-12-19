@@ -1,43 +1,27 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Check, ClipboardList, CreditCard, Package, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import FoodCarousel from './FoodCarousel';
 
-const Hero = () => {
-  return (
-    <div id="home" className="relative min-h-[860px] w-full overflow-hidden bg-[#111111] font-sans md:h-screen md:min-h-[760px]">
-      <div className="absolute inset-0 z-0">
-        <img src="https://images.unsplash.com/photo-1497935586351-b67a49e012bf?q=80&w=2000&auto=format&fit=crop" alt="Coffee Hero" className="w-full h-full object-cover opacity-60" />
-        <div className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/60 to-transparent"></div>
+const highlights = [
+  [ClipboardList, 'Orders & KOT'],
+  [CreditCard, 'Billing'],
+  [Package, 'Inventory'],
+  [Users, 'Staff access'],
+];
+
+const Hero = ({ onLoginClick }) => (
+  <section className="relative overflow-hidden bg-[#17110d] px-5 pb-20 pt-32 text-white sm:px-8 sm:pb-28 sm:pt-40">
+    <div className="absolute -right-24 -top-28 h-96 w-96 rounded-full bg-orange-600/20 blur-3xl" />
+    <div className="relative mx-auto grid max-w-7xl gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+      <div>
+        <p className="mb-4 text-sm font-semibold uppercase tracking-[0.2em] text-orange-300">Restaurant operations, connected</p>
+        <h1 className="max-w-3xl text-4xl font-semibold leading-tight sm:text-5xl lg:text-6xl">A restaurant POS for cafes, dhabas and restaurants.</h1>
+        <p className="mt-6 max-w-2xl text-base leading-7 text-stone-300 sm:text-lg">Koppee brings orders, kitchen tickets, tables and billing into one workspace, with separate panels for each team role.</p>
+        <div className="mt-8 flex flex-wrap gap-3"><button type="button" onClick={onLoginClick} className="inline-flex items-center gap-2 rounded-full bg-orange-600 px-6 py-3 font-semibold text-white hover:bg-orange-700">Login <ArrowRight size={18} /></button><Link to="/services" className="rounded-full border border-white/30 px-6 py-3 font-semibold hover:border-orange-300">Explore features</Link></div>
+        <p className="mt-5 text-sm text-stone-400">Each team member signs in to the panel assigned to their role.</p>
       </div>
-      <div className="relative z-10 flex flex-col px-5 pb-[27rem] pt-28 sm:px-8 md:h-full md:justify-center md:px-20 md:pb-20 md:pt-0">
-        <h1 className="mb-5 text-4xl font-light leading-tight text-white sm:text-5xl md:mb-6 md:text-7xl lg:text-8xl">
-          Fresh & <br /> Organic Beans
-        </h1>
-        <p className="mb-6 max-w-lg text-sm text-gray-300 sm:text-base md:mb-8">
-          Serving since 1950. We bring you the finest coffee beans from around the world.
-        </p>
-        <div className="mb-6 flex flex-wrap gap-3 md:mb-8">
-          <Link
-            to="/menu"
-            className="inline-flex items-center gap-2 rounded-full bg-orange-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-orange-700"
-          >
-            Explore menu <ArrowRight size={17} />
-          </Link>
-          <Link
-            to="/about"
-            className="rounded-full border border-white/40 px-5 py-3 text-sm font-semibold text-white transition-colors hover:border-white hover:bg-white/10"
-          >
-            Our story
-          </Link>
-        </div>
-        <div className="flex items-center gap-2 bg-white/10 backdrop-blur-md border border-white/10 text-white px-6 py-3 rounded-full w-fit">
-          <span className="font-semibold">1M +</span>
-          <span className="text-orange-500 text-sm">★★★★☆</span>
-          <span className="text-sm">4.5 Star Rating</span>
-        </div>
-      </div>
-      <FoodCarousel />
+      <div className="rounded-3xl border border-white/10 bg-white/5 p-6 sm:p-8"><div className="flex items-center justify-between gap-4"><div><p className="text-sm text-stone-400">Koppee workspace</p><h2 className="mt-1 text-xl font-semibold">A clear view of the shift</h2></div><span className="rounded-full bg-green-400/10 px-3 py-1 text-xs font-semibold text-green-300">Restaurant POS</span></div><div className="mt-6 grid gap-3 sm:grid-cols-2">{highlights.map(([Icon, label]) => <div key={label} className="flex items-center gap-3 rounded-xl bg-black/20 p-4"><span className="rounded-lg bg-orange-500/15 p-2 text-orange-300"><Icon size={19} /></span><span className="font-medium">{label}</span><Check className="ml-auto text-green-300" size={17} /></div>)}</div><p className="mt-5 text-sm leading-6 text-stone-400">Owners configure their restaurant, then staff use the access they are given.</p></div>
     </div>
-  );
-};
+  </section>
+);
+
 export default Hero;

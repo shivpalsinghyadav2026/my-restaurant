@@ -5,8 +5,7 @@ import { Menu as MenuIcon, X } from 'lucide-react';
 const links = [
   { to: '/', label: 'Home', end: true },
   { to: '/about', label: 'About' },
-  { to: '/menu', label: 'Menu' },
-  { to: '/services', label: 'Services' },
+  { to: '/services', label: 'Features' },
 ];
 
 const Navbar = ({ onLoginClick }) => {
@@ -57,7 +56,7 @@ const Navbar = ({ onLoginClick }) => {
             onClick={onLoginClick}
             className="rounded-full border border-white/30 px-5 py-2 text-sm font-medium transition-colors hover:border-orange-500 hover:bg-orange-600"
           >
-            Staff Login
+            Login
           </button>
         </div>
 
@@ -104,7 +103,7 @@ const Navbar = ({ onLoginClick }) => {
             onClick={handleLoginClick}
             className="mt-2 rounded-lg bg-orange-600 px-4 py-3 text-left text-sm font-semibold text-white transition-colors hover:bg-orange-700"
           >
-            Staff Login
+            Login
           </button>
         </div>
       </nav>

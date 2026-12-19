@@ -17,6 +17,7 @@ import { confirmAction, promptAction } from "../../services/confirmation";
 const MENU = [
   ["Dashboard", LayoutDashboard],
   ["Restaurants", Building2],
+  ["Renewal Requests", CreditCard],
   ["Plans", Package],
   ["Payments", CreditCard],
 ];
@@ -86,6 +87,7 @@ function Panel({ onLogout }) {
   const [tab, setTab] = useState("Dashboard");
 
   const [list, setList] = useState([]);
+  const [renewalRequests, setRenewalRequests] = useState([]);
   const [plans, setPlans] = useState([]);
 
   const [form, setForm] = useState(null);
@@ -267,7 +269,21 @@ function Panel({ onLogout }) {
   useEffect(() => {
     fetchRestaurants();
     fetchPlans();
+    fetchRenewalRequests();
   }, []);
+
+  const fetchRenewalRequests = async () => {
+    try { const { data } = await api.get('/restaurants/renewal-requests'); setRenewalRequests(data.requests || []); } catch { setRenewalRequests([]); }
+  };
+
+  const reviewRenewalRequest = async (id) => {
+    const request = renewalRequests.find((item) => item.id === id);
+    if (!request) return;
+    const restaurant = list.find((item) => item.id === id) || normalizeRestaurant({ _id: id, restaurantName: request.restaurantName, ownerName: request.ownerName, phone: request.phone, plan: request.plan, expiryDate: request.expiryDate, daysLeft: request.daysLeft, isActive: true });
+    setRenewalRequests((items) => items.filter((item) => item.id !== id));
+    setDetails(null);
+    openRenew(restaurant);
+  };
 
   const updateField = (key, value) => {
     setForm((old) => ({ ...old, [key]: value }));
@@ -738,6 +754,7 @@ function Panel({ onLogout }) {
 
       setRenewItem(null);
       setRenewForm(null);
+      fetchRenewalRequests();
       notify(data.message || "Restaurant renewed successfully");
     } catch (err) {
       notify(errorMessage(err), "error");
@@ -964,6 +981,7 @@ function Panel({ onLogout }) {
 
               if (name === "Plans") fetchPlans();
               if (name === "Restaurants") fetchRestaurants();
+              if (name === "Renewal Requests") fetchRenewalRequests();
             }}
           >
             <Icon size={18} /> {name}
@@ -1538,6 +1556,10 @@ function Panel({ onLogout }) {
         )}
 
         {/* PAYMENTS */}
+        {!form && !planForm && tab === "Renewal Requests" && (
+          <div className="sa-scroll"><table><thead><tr><th>Restaurant</th><th>Owner</th><th>Phone</th><th>Plan / expiry</th><th>Request</th></tr></thead><tbody>{renewalRequests.map((request) => <tr key={request.id}><td>{request.restaurantName}</td><td>{request.ownerName}</td><td>{request.phone}</td><td>{request.plan} · {request.daysLeft} day(s) left</td><td><button className="sa-primary" onClick={() => reviewRenewalRequest(request.id)}>Review & record payment</button></td></tr>)}{renewalRequests.length === 0 && <tr><td colSpan="5">No pending renewal requests.</td></tr>}</tbody></table><small>Recording renewal payment creates the invoice and extends access using the current renewal workflow.</small></div>
+        )}
+
         {!form && !planForm && tab === "Payments" && (
           <div className="sa-scroll">
             <table>
