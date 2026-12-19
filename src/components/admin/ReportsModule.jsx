@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { SectionHeading, SummaryTile } from '../shared/AdminModulePrimitives';
 import api, { errorMessage } from '../../services/api';
+import { formatCurrency } from '../../store/PosStore';
 
 const auditAction = (entry) => {
   const path = String(entry.resource || '').replace(/\/+$/, '');
   const actions = [
-    [/\/orders\/settings\/tax$/, 'Changed tax settings'],
+    [/\/orders\/settings\/tax$/, 'Changed VAT settings'],
     [/\/orders\/discount-permissions(?:\/:managerId)?$/, 'Changed manager discount access'],
     [/\/orders\/:id\/payments$/, 'Recorded bill payment'],
     [/\/orders\/:id\/refunds$/, 'Recorded bill refund'],
@@ -93,7 +94,7 @@ const ReportsModule = () => {
   const exportReport = () => {
     const rows = [['Day', 'Sales'], ...(sales?.byDay || []).map((item) => [item._id, item.sales])];
     const url = URL.createObjectURL(new Blob([rows.map((row) => row.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a'); link.href = url; link.download = 'koppee-sales.csv'; link.click(); URL.revokeObjectURL(url);
+    const link = document.createElement('a'); link.href = url; link.download = 'resto-pos-sales.csv'; link.click(); URL.revokeObjectURL(url);
     setNotice('Sales report downloaded as CSV.');
   };
   const values = sales?.byDay || [];
@@ -104,12 +105,16 @@ const ReportsModule = () => {
       <SectionHeading title="Advanced reporting" description="Restaurant sales and operating summaries." action={<button type="button" onClick={exportReport} className="inline-flex items-center gap-2 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700"><Download size={16} /> Export CSV</button>} />
       {notice && <p role="status" className="mb-4 rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700">{notice}</p>}
       {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-      <div className="mb-5 flex flex-wrap items-center gap-2">{[['today','Today'],['yesterday','Yesterday'],['7days','Last 7 days'],['month','This month'],['custom','Custom dates']].map(([key,label]) => <button key={key} type="button" onClick={() => { setRange(key); setPage(1); }} className={`rounded-lg border px-3 py-2 text-sm ${range === key ? 'bg-stone-900 text-white' : 'bg-white'}`}>{label}</button>)}{range === 'custom' && <><input type="date" aria-label="Report from date" value={customFrom} onChange={(event) => { setCustomFrom(event.target.value); setPage(1); }} className="rounded-lg border px-3 py-2 text-sm" /><input type="date" aria-label="Report to date" value={customTo} onChange={(event) => { setCustomTo(event.target.value); setPage(1); }} className="rounded-lg border px-3 py-2 text-sm" /></>}<select aria-label="Report rows per page" value={limit} onChange={(event) => { setLimit(Number(event.target.value)); setPage(1); }} className="rounded-lg border bg-white px-3 py-2 text-sm">{[20, 50, 100].map((size) => <option key={size} value={size}>{size} days per page</option>)}</select></div>
+      <div className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-stone-200 bg-stone-50 p-4">
+        <label className="grid gap-1 text-xs font-semibold text-stone-600">Reporting period<select aria-label="Reporting period" value={range} onChange={(event) => { setRange(event.target.value); setPage(1); }} className="min-w-44 rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm font-normal text-stone-800"><option value="today">Today</option><option value="yesterday">Yesterday</option><option value="7days">Last 7 days</option><option value="month">This month</option><option value="custom">Custom date range</option></select></label>
+        {range === 'custom' && <div className="flex flex-wrap items-end gap-3"><label className="grid gap-1 text-xs font-semibold text-stone-600">From<input type="date" aria-label="Report from date" value={customFrom} max={customTo || undefined} onChange={(event) => { setCustomFrom(event.target.value); setPage(1); }} className="rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm font-normal text-stone-800" /></label><label className="grid gap-1 text-xs font-semibold text-stone-600">To<input type="date" aria-label="Report to date" value={customTo} min={customFrom || undefined} onChange={(event) => { setCustomTo(event.target.value); setPage(1); }} className="rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm font-normal text-stone-800" /></label></div>}
+        <label className="grid gap-1 text-xs font-semibold text-stone-600">Rows per page<select aria-label="Report rows per page" value={limit} onChange={(event) => { setLimit(Number(event.target.value)); setPage(1); }} className="rounded-lg border border-stone-200 bg-white px-3 py-2.5 text-sm font-normal text-stone-800">{[20, 50, 100].map((size) => <option key={size} value={size}>{size} days</option>)}</select></label>
+      </div>
       {loading ? <p role="status" className="p-8 text-center text-sm text-stone-500">Loading reports...</p> : <>
         <div className="grid gap-4 sm:grid-cols-3">
-          <SummaryTile label="Gross sales" value={`NPR ${Number(sales?.totals?.sales || 0).toLocaleString('en-NP')}`} tone="green" />
+          <SummaryTile label="Gross sales" value={formatCurrency(sales?.totals?.sales)} tone="green" />
           <SummaryTile label="Orders served" value={sales?.totals?.orderCount || 0} tone="blue" />
-          <SummaryTile label="Estimated result" value={`NPR ${Number(profit?.profit || 0).toLocaleString('en-NP')}`} tone="orange" />
+          <SummaryTile label="Estimated result" value={formatCurrency(profit?.profit)} tone="orange" />
           <p className="text-xs text-stone-500 sm:col-span-3">Calculated as order sales less recorded expenses. Unpaid bills are included as sales; inventory usage is not yet costed per menu item.</p>
         </div>
         <div className="mt-6 rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
@@ -118,7 +123,7 @@ const ReportsModule = () => {
           {values.length === 0 ? <p className="py-10 text-center text-sm text-stone-500">No sales in this period.</p> : <div className="mt-6 flex h-56 items-end gap-3 border-b border-stone-200 px-2">{values.map((item) => <div key={item._id} className="flex h-full flex-1 flex-col items-center justify-end gap-2"><span className="text-[11px] text-stone-500">{item.sales}</span><div className="w-full max-w-12 rounded-t-lg bg-orange-500/90" style={{ height: `${Math.max(4, item.sales / max * 100)}%` }} /><span className="pb-2 text-xs text-stone-500">{item._id}</span></div>)}</div>}
           {sales?.totalDays > limit && <div className="mt-3 flex items-center justify-between text-xs"><button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="rounded border px-3 py-2 disabled:opacity-40">Previous</button><span>Page {page} · {sales.totalDays} days</span><button type="button" disabled={page * limit >= sales.totalDays} onClick={() => setPage((p) => p + 1)} className="rounded border px-3 py-2 disabled:opacity-40">Next</button></div>}
         </div>
-        <div className="mt-5 rounded-2xl border bg-white p-5"><h3 className="font-semibold">Expenses by category</h3>{expenses.length ? <div className="mt-3 space-y-2">{expenses.map((item) => <p key={item._id} className="flex justify-between text-sm"><span>{item._id}</span><b>NPR {Number(item.amount).toLocaleString('en-NP')}</b></p>)}</div> : <p className="mt-3 text-sm text-stone-500">No expenses in this period.</p>}</div>
+        <div className="mt-5 rounded-2xl border bg-white p-5"><h3 className="font-semibold">Expenses by category</h3>{expenses.length ? <div className="mt-3 space-y-2">{expenses.map((item) => <p key={item._id} className="flex justify-between text-sm"><span>{item._id}</span><b>{formatCurrency(item.amount)}</b></p>)}</div> : <p className="mt-3 text-sm text-stone-500">No expenses in this period.</p>}</div>
       </>}
       <details className="mt-5 rounded-2xl border border-stone-200 bg-white p-5">
         <summary className="cursor-pointer font-semibold">Activity history</summary>

@@ -13,6 +13,7 @@ import api, {
   SUPERADMIN_TOKEN_KEY,
 } from "../../services/api";
 import { confirmAction, promptAction } from "../../services/confirmation";
+import { formatCurrency } from "../../store/PosStore";
 
 const MENU = [
   ["Dashboard", LayoutDashboard],
@@ -23,6 +24,11 @@ const MENU = [
 ];
 
 const PAGE_SIZE = 8;
+const normalizedPhone = (value) => {
+  let digits = String(value || '').replace(/\D/g, '');
+  if (digits.startsWith('977') && digits.length === 13) digits = digits.slice(3);
+  return digits;
+};
 
 const emptyForm = {
   name: "",
@@ -340,8 +346,8 @@ function Panel({ onLogout }) {
       return notify("Please fill all required fields.", "error");
     }
 
-    if (!/^\d{10}$/.test(form.phone.trim())) {
-      return notify("Enter a valid 10-digit phone number.", "error");
+    if (!/^9[78]\d{8}$/.test(normalizedPhone(form.phone))) {
+      return notify("Enter a valid Nepal mobile starting with 97 or 98, with or without +977.", "error");
     }
 
     if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) {
@@ -1108,7 +1114,7 @@ function Panel({ onLogout }) {
               ["phone", "Phone"],
               ["email", "Email"],
               ["city", "City"],
-              ["gst", "GST (optional)"],
+              ["gst", "VAT / business tax ID (optional)"],
             ].map(([key, label]) => (
               <label key={key}>
                 {label}
@@ -1118,7 +1124,8 @@ function Panel({ onLogout }) {
                     key === "email" ? "email"
                     : key === "phone" ? "tel" : "text"
                   }
-                  maxLength={key === "phone" ? 10 : 100}
+                  maxLength={key === "phone" ? 16 : 100}
+                  placeholder={key === "phone" ? "+977 98XXXXXXXX" : undefined}
                   required={key !== "gst"}
                   onChange={(e) =>
                     updateField(key, e.target.value)
@@ -1144,7 +1151,7 @@ function Panel({ onLogout }) {
                   )
                   .map((p) => (
                     <option key={p.id} value={p.name}>
-                      {p.name} — NPR {p.price} / {p.validity} days
+                      {p.name} — {formatCurrency(p.price)} / {p.validity} days
                     </option>
                   ))}
               </select>
@@ -1261,7 +1268,7 @@ function Panel({ onLogout }) {
             </label>
 
             <label>
-              Price (NPR) *
+              Price (Rs) *
               <input
                 type="number"
                 min="0"
@@ -1496,7 +1503,7 @@ function Panel({ onLogout }) {
                   <h2>{p.name}</h2>
 
                   <div className="sa-plan-price">
-                    NPR {p.price}
+                    {formatCurrency(p.price)}
                     <small> / {p.validity} days</small>
                   </div>
 
@@ -1577,7 +1584,7 @@ function Panel({ onLogout }) {
                   <tr key={r.id}>
                     <td>{r.name}</td>
                     <td>{r.plan || "—"}</td>
-                    <td>NPR {getPlanPrice(r.plan)}</td>
+                    <td>{formatCurrency(getPlanPrice(r.plan))}</td>
                     <td>
                       <span className={
                         "sa-payment-status " +
@@ -1641,7 +1648,7 @@ function Panel({ onLogout }) {
                 ["Phone", details.phone],
                 ["Email", details.email],
                 ["City", details.city],
-                ["GST", details.gst || "—"],
+                ["VAT / business tax ID", details.gst || "—"],
                 ["Plan", details.plan],
                 ["Payment", details.paid ? "Received" : "Pending"],
                 ["Code", details.code || "—"],
@@ -1669,7 +1676,7 @@ function Panel({ onLogout }) {
                   <div key={payment._id}>
                     <small>{payment.invoiceNo || "Payment"}</small>
                     <b>
-                      NPR {payment.total} · {payment.mode || "—"}
+                      {formatCurrency(payment.total)} · {payment.mode || "—"}
                       {payment.reference ? ` · ${payment.reference}` : ""}
                     </b>
                   </div>

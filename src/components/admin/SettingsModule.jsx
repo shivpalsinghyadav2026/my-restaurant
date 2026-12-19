@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { KeyRound, Store, UserRound } from 'lucide-react';
 import { SectionHeading } from '../shared/AdminModulePrimitives';
+import { formatCurrency } from '../../store/PosStore';
 
 const roleLabels = {
   owner: 'Owner · Admin',
@@ -19,7 +20,7 @@ const SettingsModule = ({ user, restaurantName, restaurantProfile, onChangePassw
     : Array.isArray(user?.payments)
       ? user.payments
       : [];
-  const latestPayment = payments[payments.length - 1] || {};
+  const latestPayment = payments[0] || {};
   const plan = restaurant.plan ?? user?.plan ?? user?.subscription?.plan;
   const planName = typeof plan === 'object' ? plan?.name || plan?.planName : plan;
   const paymentReceived = restaurant.paymentReceived
@@ -34,7 +35,7 @@ const SettingsModule = ({ user, restaurantName, restaurantProfile, onChangePassw
   const formattedAmount = amountPaid === undefined
     ? '—'
     : Number.isFinite(Number(amountPaid))
-      ? `NPR ${Number(amountPaid).toLocaleString('en-NP')}`
+      ? formatCurrency(amountPaid)
       : String(amountPaid);
   const profileDetails = [
     ['Restaurant name', restaurantName || restaurant.restaurantName || '—'],
@@ -47,6 +48,10 @@ const SettingsModule = ({ user, restaurantName, restaurantProfile, onChangePassw
     ['Paid via', latestPayment.mode || restaurant.mode || user?.mode || user?.paymentMode || '—'],
     ['Amount paid', formattedAmount],
     ['Payment reference', latestPayment.reference || restaurant.reference || user?.reference || '—'],
+    ['Last payment date', latestPayment.createdAt
+      ? new Date(latestPayment.createdAt).toLocaleDateString('en-NP')
+      : '—'],
+    ['Last invoice', latestPayment.invoiceNo || '—'],
     ['Plan expiry', restaurant.expiryDate
       ? new Date(restaurant.expiryDate).toLocaleDateString('en-NP')
       : '—'],
@@ -103,9 +108,7 @@ const SettingsModule = ({ user, restaurantName, restaurantProfile, onChangePassw
               </div>
             ))}
           </dl>
-          <p className="mt-4 text-xs text-stone-500">
-            Payment method, amount, and reference will appear when those details are included by the profile API.
-          </p>
+          {payments.length > 1 && <p className="mt-4 text-xs text-stone-500">Showing the latest payment from your account history.</p>}
         </div>
       )}
     </section>

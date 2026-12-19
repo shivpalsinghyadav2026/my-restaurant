@@ -3,6 +3,7 @@ import { CreditCard, Printer, RefreshCw, RotateCcw } from 'lucide-react';
 import { RequiredMark, SectionHeading, StatusBadge } from '../shared/AdminModulePrimitives';
 import api, { errorMessage } from '../../services/api';
 import { confirmAction } from '../../services/confirmation';
+import { formatCurrency as MONEY } from '../../store/PosStore';
 import {
   getOrderHistory,
   listOrders,
@@ -11,7 +12,6 @@ import {
 } from '../../services/orderApi';
 
 const METHODS = ['Cash', 'UPI', 'Card', 'Other'];
-const MONEY = (value) => `NPR ${Number(value || 0).toFixed(2)}`;
 const balanceOf = (order) => Math.max(
   0,
   Number(order.grandTotal || 0) - (Number(order.amountPaid || 0) - Number(order.amountRefunded || 0))
@@ -272,10 +272,10 @@ const BillingModule = ({ user }) => {
     `).join('');
     const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(order.orderNumber)}</title>
       <style>@page{size:80mm auto;margin:0}body{font:12px monospace;margin:0;color:#111}.receipt{width:80mm;padding:6mm;box-sizing:border-box}.brand{text-align:center;font:bold 18px monospace}.brand-sub{text-align:center;font-size:10px}.receipt-meta{text-align:center}table{width:100%;border-collapse:collapse}td{padding:5px 0;vertical-align:top}td:last-child{text-align:right}small{display:block;color:#666}.rule{border-top:1px dashed #333;margin:9px 0}.total{font-weight:bold;font-size:15px}</style>
-        </head><body><main class="receipt"><div class="brand">${escapeHtml(restaurantName || 'Restaurant')}</div><div class="brand-sub">TAX INVOICE / RECEIPT</div><p class="receipt-meta">${escapeHtml(order.orderNumber)} · ${escapeHtml(order.orderType === 'takeaway' ? 'Takeaway' : `Table ${order.tableNumber || ''}`)}<br>${escapeHtml(order.customerName || 'Guest')}${order.customerPhone ? ` · ${escapeHtml(order.customerPhone)}` : ''}<br>${escapeHtml(new Date(order.createdAt).toLocaleString())}</p><div class="rule"></div><table>${rows}</table><div class="rule"></div><table>
+        </head><body><main class="receipt"><div class="brand">${escapeHtml(restaurantName || 'Restaurant')}</div><div class="brand-sub">VAT INVOICE / RECEIPT</div><p class="receipt-meta">${escapeHtml(order.orderNumber)} · ${escapeHtml(order.orderType === 'takeaway' ? 'Takeaway' : `Table ${order.tableNumber || ''}`)}<br>${escapeHtml(order.customerName || 'Guest')}${order.customerPhone ? ` · ${escapeHtml(order.customerPhone)}` : ''}<br>${escapeHtml(new Date(order.createdAt).toLocaleString())}</p><div class="rule"></div><table>${rows}</table><div class="rule"></div><table>
       <tr><td>Subtotal</td><td>${MONEY(order.subtotal)}</td></tr>
       <tr><td>Discount</td><td>−${MONEY(order.discountAmount)}</td></tr>
-      <tr><td>Tax (${Number(order.taxRate).toFixed(2)}%)</td><td>${MONEY(order.taxAmount)}</td></tr>
+      <tr><td>VAT (${Number(order.taxRate).toFixed(2)}%)</td><td>${MONEY(order.taxAmount)}</td></tr>
       <tr class="total"><td>Total</td><td>${MONEY(order.grandTotal)}</td></tr>
       <tr><td>Paid</td><td>${MONEY(order.amountPaid)}</td></tr>
       <tr><td>Refunded</td><td>${MONEY(order.amountRefunded)}</td></tr>
@@ -366,7 +366,7 @@ const BillingModule = ({ user }) => {
               <dl className="grid grid-cols-2 gap-2 py-4 text-xs">
                 <dt>Subtotal</dt><dd className="text-right">{MONEY(selectedOrder.subtotal)}</dd>
                 <dt>Discount</dt><dd className="text-right">−{MONEY(selectedOrder.discountAmount)}</dd>
-                <dt>Tax ({Number(selectedOrder.taxRate).toFixed(2)}%)</dt><dd className="text-right">{MONEY(selectedOrder.taxAmount)}</dd>
+                <dt>VAT ({Number(selectedOrder.taxRate).toFixed(2)}%)</dt><dd className="text-right">{MONEY(selectedOrder.taxAmount)}</dd>
                 <dt className="font-bold">Grand total</dt><dd className="text-right font-bold">{MONEY(selectedOrder.grandTotal)}</dd>
                 <dt>Paid</dt><dd className="text-right">{MONEY(selectedOrder.amountPaid)}</dd>
                 <dt>Refunded</dt><dd className="text-right">{MONEY(selectedOrder.amountRefunded)}</dd>
@@ -382,7 +382,7 @@ const BillingModule = ({ user }) => {
                 ) : <form onSubmit={submitPayment} className="space-y-3 border-t pt-4">
                   <h4 className="flex items-center gap-2 text-sm font-semibold"><CreditCard size={16} /> Add payment</h4>
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="text-xs font-semibold text-stone-600">Received now (NPR)<RequiredMark />
+                    <label className="text-xs font-semibold text-stone-600">Received now (Rs)<RequiredMark />
                       <input type="number" min="0" max={balanceOf(selectedOrder)} step="0.01" required value={amount} onChange={(event) => setAmount(event.target.value)} className="mt-1 block w-full rounded-lg border px-3 py-2.5 text-sm font-normal" />
                     </label>
                     <label className="text-xs font-semibold text-stone-600">Method<RequiredMark />
@@ -409,7 +409,7 @@ const BillingModule = ({ user }) => {
                       ) : (
                         <div className="mt-3 grid gap-2 sm:grid-cols-2">
                           <input required value={creditCustomerForm.name} onChange={(event) => setCreditCustomerForm((current) => ({ ...current, name: event.target.value.replace(/[^\p{L}\p{M}\s.'’\-]/gu, '') }))} placeholder="Customer name" className="rounded-lg border bg-white px-3 py-2.5 text-sm" />
-                          <input required inputMode="numeric" maxLength={10} value={creditCustomerForm.phone} onChange={(event) => setCreditCustomerForm((current) => ({ ...current, phone: event.target.value.replace(/\D/g, '').slice(0, 10) }))} placeholder="10-digit Nepal mobile" className="rounded-lg border bg-white px-3 py-2.5 text-sm" />
+                          <input required type="tel" maxLength={16} value={creditCustomerForm.phone} onChange={(event) => setCreditCustomerForm((current) => ({ ...current, phone: event.target.value.slice(0, 16) }))} placeholder="+977 98XXXXXXXX" className="rounded-lg border bg-white px-3 py-2.5 text-sm" />
                           <button type="button" onClick={() => { setNewCreditCustomer(false); setCreditCustomerForm({ name: '', phone: '' }); }} className="justify-self-start text-xs font-semibold text-stone-600">Choose a saved customer</button>
                         </div>
                       )}

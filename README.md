@@ -1,16 +1,11 @@
-# React + Vite
+# Resto POS
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Restaurant point-of-sale software for Nepal. The React and Vite frontend provides role-based workspaces for restaurant operations, including orders, kitchen tickets, billing, tables, menu management, inventory, expenses, credit ledger and reports.
 
-Currently, two official plugins are available:
+## Development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Install dependencies with `npm install`, then run `npm run dev`. Create a production build with `npm run build` and check code quality with `npm run lint`.
 
-## React Compiler
+## Backend
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+The Node/Express API is maintained in the separate `D:\myrestaurant_backend` project. Configure the API URL with the existing `VITE_API_URL` environment variable when needed.

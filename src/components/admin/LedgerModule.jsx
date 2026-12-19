@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SectionHeading, SimpleTable, StatusBadge, SummaryTile } from '../shared/AdminModulePrimitives';
 import api, { errorMessage } from '../../services/api';
+import { formatCurrency as currency } from '../../store/PosStore';
 
 const emptyCustomer = { name: '', phone: '', address: '', creditLimit: '' };
-const currency = (n) => `NPR ${Number(n || 0).toLocaleString('en-NP')}`;
 const paymentKey = () => `ledger-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
 
 const LedgerModule = () => {
@@ -73,7 +73,7 @@ const LedgerModule = () => {
       </div>
       {showCustomer && <div className="mb-5 grid gap-3 rounded-2xl border border-orange-200 bg-orange-50 p-4 sm:grid-cols-4">
         <input value={customerForm.name} onChange={(e) => setCustomerForm((c) => ({ ...c, name: e.target.value.replace(/[^\p{L}\p{M}\s.'’\-]/gu, '') }))} placeholder="Customer name" className="rounded-xl border px-3 py-2.5 text-sm" />
-        <input type="tel" inputMode="numeric" maxLength={10} value={customerForm.phone} onChange={(e) => setCustomerForm((c) => ({ ...c, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))} placeholder="10-digit Nepal mobile" className="rounded-xl border px-3 py-2.5 text-sm" />
+        <input type="tel" maxLength={16} value={customerForm.phone} onChange={(e) => setCustomerForm((c) => ({ ...c, phone: e.target.value.slice(0, 16) }))} placeholder="+977 98XXXXXXXX" className="rounded-xl border px-3 py-2.5 text-sm" />
         <input value={customerForm.address} onChange={(e) => setCustomerForm((c) => ({ ...c, address: e.target.value }))} placeholder="Address" className="rounded-xl border px-3 py-2.5 text-sm" />
         <input type="number" min="0" value={customerForm.creditLimit} onChange={(e) => setCustomerForm((c) => ({ ...c, creditLimit: e.target.value }))} placeholder="Credit limit" className="rounded-xl border px-3 py-2.5 text-sm" />
         <div className="flex gap-2"><button type="button" onClick={createCustomer} className="rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white">Save</button><button type="button" onClick={() => setShowCustomer(false)} className="rounded-xl border bg-white px-4 py-2.5 text-sm">Cancel</button></div>

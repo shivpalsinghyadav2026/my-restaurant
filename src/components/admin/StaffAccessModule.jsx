@@ -69,6 +69,11 @@ const emptyStaff = {
   attendance: 'Present',
   status: 'Active',
 };
+const normalizedPhone = (value) => {
+  let digits = String(value || '').replace(/\D/g, '');
+  if (digits.startsWith('977') && digits.length === 13) digits = digits.slice(3);
+  return digits;
+};
 const todayInNepal = () => {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
   const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
@@ -221,8 +226,8 @@ const StaffAccessModule = ({ isOwner, user }) => {
       setError('Enter a valid name using letters only.');
       return;
     }
-    if (!/^(?:96[12]|97[02456]|98[0124568])\d{7}$/.test(form.phone.trim())) {
-      setError('Enter a valid 10-digit Nepal mobile number.');
+    if (!/^9[78]\d{8}$/.test(normalizedPhone(form.phone))) {
+      setError('Enter a valid Nepal mobile starting with 97 or 98, with or without +977.');
       return;
     }
     const payload = {
@@ -459,7 +464,7 @@ const StaffAccessModule = ({ isOwner, user }) => {
                 ['email', 'Email address', 'email', true],
                 ['address', 'Home address', 'text', true],
                 ['joiningDate', 'Joining date', 'date', true],
-                ['salary', 'Monthly salary (NPR)', 'number', true],
+                ['salary', 'Monthly salary (Rs)', 'number', true],
               ].map(([key, label, type, required]) => (
                 <label key={key} className="text-xs font-semibold text-stone-500">
                   {label}{required && <RequiredMark />}
@@ -467,12 +472,13 @@ const StaffAccessModule = ({ isOwner, user }) => {
                     required={required}
                     type={type}
                     inputMode={key === 'phone' ? 'numeric' : undefined}
-                    maxLength={key === 'phone' ? 10 : key === 'name' ? 100 : undefined}
+                    maxLength={key === 'phone' ? 16 : key === 'name' ? 100 : undefined}
+                    placeholder={key === 'phone' ? '+977 98XXXXXXXX' : undefined}
                     value={form[key]}
                     onChange={(event) => setForm((current) => ({
                       ...current,
                       [key]: key === 'phone'
-                        ? event.target.value.replace(/\D/g, '').slice(0, 10)
+                        ? event.target.value.slice(0, 16)
                         : key === 'name'
                           ? event.target.value.replace(/[^\p{L}\p{M}\s.'’\-]/gu, '')
                           : event.target.value,

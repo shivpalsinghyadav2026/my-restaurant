@@ -3,6 +3,7 @@ import { PackageCheck, Pencil, Plus, Trash2 } from 'lucide-react';
 import { FieldError, RequiredMark, SectionHeading, StatusBadge, SummaryTile } from '../shared/AdminModulePrimitives';
 import { confirmAction } from '../../services/confirmation';
 import api, { errorMessage } from '../../services/api';
+import { formatCurrency as currency } from '../../store/PosStore';
 
 const emptyItem = {
   name: '',
@@ -159,7 +160,7 @@ const InventoryModule = () => {
       {summary && (
         <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <SummaryTile label="Total items" value={summary.totalMaterials} tone="blue" />
-          <SummaryTile label="Stock value" value={`NPR ${Number(stockValue).toLocaleString('en-IN')}`} tone="orange" />
+          <SummaryTile label="Stock value" value={currency(stockValue)} tone="orange" />
           <SummaryTile label="Low stock" value={summary.lowStockCount} tone="amber" />
           <SummaryTile label="Out of stock" value={summary.outOfStockCount} tone="green" />
         </div>

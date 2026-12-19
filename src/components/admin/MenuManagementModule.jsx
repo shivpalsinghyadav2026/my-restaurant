@@ -310,7 +310,7 @@ const MenuManagementModule = () => {
 
             {/* PRICE */}
             <label className="text-xs font-semibold text-stone-600">
-              Price (NPR)
+              Price (Rs)
               <RequiredMark />
 
               <input

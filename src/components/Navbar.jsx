@@ -35,11 +35,11 @@ const Navbar = ({ onLoginClick }) => {
   return (
     <header className="fixed inset-x-0 top-0 z-50 border-b border-white/10 bg-[#17110d]/90 text-white shadow-lg shadow-black/10 backdrop-blur-lg">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:h-20 sm:px-6 lg:px-8">
-        <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="Koppee home">
+        <Link to="/" className="flex shrink-0 items-center gap-2" aria-label="Resto POS home">
           <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-lg font-bold text-orange-600">
-            K
+            R
           </span>
-          <span className="text-lg font-bold tracking-wider sm:text-xl">KOPPEE</span>
+          <span className="text-lg font-bold tracking-wider sm:text-xl">RESTO POS</span>
         </Link>
 
         <nav className="hidden items-center gap-2 md:flex" aria-label="Main navigation">

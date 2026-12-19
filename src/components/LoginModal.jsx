@@ -94,7 +94,7 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
           <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-orange-600 text-white shadow-lg shadow-orange-950/40">
             <Coffee size={30} strokeWidth={1.8} />
           </div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-orange-300">Koppee team</p>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-orange-300">Resto POS team</p>
           <h2 id="staff-login-title" className="text-3xl font-semibold">Welcome back</h2>
           <p className="mt-2 text-sm leading-5 text-stone-300">
             One staff login for Owner, Manager, Cashier, Waiter, and Kitchen.
@@ -116,7 +116,7 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
           <form onSubmit={handleLogin} className="space-y-5">
             <div>
               <label htmlFor="staff-phone" className="mb-2 block text-sm font-semibold text-stone-700">
-                Mobile number
+                Mobile number (10 digits or +977)
               </label>
               <div className="login-field">
                 <Phone size={18} className="login-field-icon" />
@@ -124,7 +124,7 @@ const LoginModal = ({ isOpen, onClose, onLogin }) => {
                   id="staff-phone"
                   type="text"
                   autoComplete="username"
-                  placeholder="Enter your mobile number"
+                  placeholder="+977 98XXXXXXXX"
                   value={phone}
                   onChange={(event) => setPhone(event.target.value)}
                   disabled={loading}

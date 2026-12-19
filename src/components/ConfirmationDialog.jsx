@@ -11,8 +11,8 @@ const ConfirmationDialog = () => {
       setValue(event.detail.defaultValue || '');
     };
 
-    window.addEventListener('koppee-confirm', handleConfirm);
-    return () => window.removeEventListener('koppee-confirm', handleConfirm);
+    window.addEventListener('resto-pos-confirm', handleConfirm);
+    return () => window.removeEventListener('resto-pos-confirm', handleConfirm);
   }, []);
 
   if (!request) return null;

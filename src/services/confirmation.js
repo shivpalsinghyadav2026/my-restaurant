@@ -1,6 +1,6 @@
 export const confirmAction = (message, options = {}) =>
   new Promise((resolve) => {
-    window.dispatchEvent(new CustomEvent('koppee-confirm', {
+    window.dispatchEvent(new CustomEvent('resto-pos-confirm', {
       detail: { message, resolve, ...options },
     }));
   });

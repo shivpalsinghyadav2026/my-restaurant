@@ -3,6 +3,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { FieldError, RequiredMark, SectionHeading, SimpleTable, SummaryTile } from '../shared/AdminModulePrimitives';
 import { confirmAction } from '../../services/confirmation';
 import api, { errorMessage } from '../../services/api';
+import { formatCurrency as currency } from '../../store/PosStore';
 
 const emptyExpense = { title: '', type: 'EXPENSE', category: 'Raw material', date: new Date().toISOString().slice(0, 10), amount: '', paymentMode: 'cash', vendor: '', note: '', linkedMaterialId: '', purchaseQuantity: '' };
 const categories = ['Rent', 'Salary', 'Electricity', 'Maintenance', 'Raw material', 'Inventory', 'Operations', 'Utilities', 'Other'];
@@ -56,7 +57,6 @@ const ExpensesModule = () => {
     if (!await confirmAction('Delete this expense entry?', { title: 'Delete expense?', confirmLabel: 'Delete' })) return;
     try { await api.delete(`/expenses/${id}`); setNotice('Expense deleted.'); await load(); } catch (err) { setError(errorMessage(err)); }
   };
-  const currency = (n) => `NPR ${Number(n || 0).toLocaleString('en-NP')}`;
   const shown = expenses;
 
   return (
@@ -75,7 +75,7 @@ const ExpensesModule = () => {
           <label className="text-xs font-semibold text-stone-500">Type<select value={form.type} onChange={(e) => setForm((c) => ({ ...c, type: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"><option value="EXPENSE">EXPENSE</option><option value="PURCHASE">PURCHASE</option></select></label>
           <label className="text-xs font-semibold text-stone-500">Category<RequiredMark /><select value={form.category} onChange={(e) => setForm((c) => ({ ...c, category: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm">{categories.map((c) => <option key={c}>{c}</option>)}</select></label>
           <label className="text-xs font-semibold text-stone-500">Date<RequiredMark /><input type="date" required value={form.date} onChange={(e) => setForm((c) => ({ ...c, date: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm" /></label>
-          <label className="text-xs font-semibold text-stone-500">Amount (NPR)<RequiredMark /><input required type="number" min="0.01" value={form.amount} onChange={(e) => setForm((c) => ({ ...c, amount: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm" /></label>
+          <label className="text-xs font-semibold text-stone-500">Amount (Rs)<RequiredMark /><input required type="number" min="0.01" value={form.amount} onChange={(e) => setForm((c) => ({ ...c, amount: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm" /></label>
           <label className="text-xs font-semibold text-stone-500">Payment mode<select value={form.paymentMode} onChange={(e) => setForm((c) => ({ ...c, paymentMode: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm">{['cash','UPI','card','bank'].map((m) => <option key={m}>{m}</option>)}</select></label>
           <label className="text-xs font-semibold text-stone-500">Vendor<input value={form.vendor} onChange={(e) => setForm((c) => ({ ...c, vendor: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm" /></label>
           {form.type === 'PURCHASE' && <><label className="text-xs font-semibold text-stone-500">Linked material<select value={form.linkedMaterialId} onChange={(e) => setForm((c) => ({ ...c, linkedMaterialId: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"><option value="">None</option>{materials.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label><label className="text-xs font-semibold text-stone-500">Purchase quantity<input type="number" min="0" value={form.purchaseQuantity} onChange={(e) => setForm((c) => ({ ...c, purchaseQuantity: e.target.value }))} className="mt-1.5 w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm" /></label></>}

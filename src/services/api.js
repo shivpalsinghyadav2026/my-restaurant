@@ -4,6 +4,14 @@ export const SUPERADMIN_TOKEN_KEY = "superadmin-token";
 export const RESTAURANT_TOKEN_KEY = "restaurant-token";
 export const RESTAURANT_USER_KEY = "restaurant-user";
 export const LEGACY_RESTAURANT_TOKEN_KEY = "koppee-token";
+export const RESTO_POS_STORAGE_KEY = "resto-pos";
+
+// One-time brand-key migration. Preserve any data saved by the former app name.
+if (typeof window !== 'undefined') {
+  const legacyValue = localStorage.getItem('koppee-pos');
+  if (!localStorage.getItem(RESTO_POS_STORAGE_KEY) && legacyValue !== null) localStorage.setItem(RESTO_POS_STORAGE_KEY, legacyValue);
+  if (legacyValue !== null) localStorage.removeItem('koppee-pos');
+}
 
 const getTokenKey = (url = "") => {
   const path = url.split("?")[0];

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Clock3, Eye, Plus, Printer, RefreshCw, X } from 'lucide-react';
 import { FieldError, RequiredMark, SectionHeading, StatusBadge } from '../shared/AdminModulePrimitives';
-import { getTableNumber, usePos } from '../../store/PosStore';
+import { formatCurrency as MONEY, getTableNumber, usePos } from '../../store/PosStore';
 import api, { errorMessage } from '../../services/api';
 import { confirmAction } from '../../services/confirmation';
 import {
@@ -20,7 +20,6 @@ import {
 
 const ORDER_STATUSES = ['Pending', 'Confirmed', 'Preparing', 'Ready', 'Served', 'Completed', 'Cancelled'];
 const PAYMENT_STATUSES = ['Unpaid', 'Partial', 'Paid', 'Refunded'];
-const MONEY = (value) => `NPR ${Number(value || 0).toFixed(2)}`;
 const orderLocation = (order, tables) => (
   order.orderType === 'takeaway'
     ? 'Takeaway'
@@ -240,7 +239,7 @@ const OrdersModule = ({ user }) => {
     event.preventDefault();
     const value = Number(taxRate);
     if (!Number.isFinite(value) || value < 0 || value > 100) {
-      setError('Tax rate must be between 0 and 100.');
+      setError('VAT rate must be between 0 and 100.');
       return;
     }
     setTaxSaving(true);
@@ -248,7 +247,7 @@ const OrdersModule = ({ user }) => {
     try {
       const result = await updateTaxSettings(value);
       setTaxRate(String(result.taxRate));
-      setNotice('Restaurant tax setting saved. Existing orders keep their saved tax snapshot.');
+      setNotice('Restaurant VAT setting saved. Existing bills keep their saved VAT snapshot.');
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -339,11 +338,11 @@ const OrdersModule = ({ user }) => {
       {owner && (
         <form onSubmit={saveTaxRate} className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-stone-200 bg-white p-4">
           <label className="text-xs font-semibold text-stone-600">
-            Restaurant tax rate (%)<RequiredMark />
+            Restaurant VAT rate (%)<RequiredMark />
             <input type="number" min="0" max="100" step="0.01" value={taxRate} onChange={(event) => setTaxRate(event.target.value)} className="mt-1 block w-36 rounded-lg border px-3 py-2 text-sm" />
           </label>
           <button type="submit" disabled={taxSaving} className="rounded-lg bg-stone-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
-            {taxSaving ? 'Saving...' : 'Save tax'}
+            {taxSaving ? 'Saving...' : 'Save VAT'}
           </button>
         </form>
       )}
@@ -432,7 +431,7 @@ const OrdersModule = ({ user }) => {
               </label>
               <label className="block text-xs font-semibold text-stone-600">
                 Customer phone
-                <input maxLength={30} value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} className="mt-1.5 w-full rounded-lg border px-3 py-2.5 text-sm font-normal" />
+                <input type="tel" maxLength={30} placeholder="+977 98XXXXXXXX" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} className="mt-1.5 w-full rounded-lg border px-3 py-2.5 text-sm font-normal" />
               </label>
               {canDiscount && (
                 <div className="grid grid-cols-[1fr_1fr] gap-3">
@@ -445,7 +444,7 @@ const OrdersModule = ({ user }) => {
                     </select>
                   </label>
                   <label className="text-xs font-semibold text-stone-600">
-                    Discount {discountType === 'percentage' ? '(%)' : '(NPR)'}
+                    Discount {discountType === 'percentage' ? '(%)' : '(Rs)'}
                     <input type="number" min="0" max={discountType === 'percentage' ? 100 : undefined} step="0.01" disabled={discountType === 'none'} value={discountValue} onChange={(event) => setDiscountValue(event.target.value)} className="mt-1.5 w-full rounded-lg border px-3 py-2.5 text-sm font-normal disabled:bg-stone-100" />
                   </label>
                   {role === 'manager' && <p className="col-span-2 text-xs text-stone-500">Discounts require the Owner to authorize your account.</p>}
@@ -453,7 +452,7 @@ const OrdersModule = ({ user }) => {
               )}
             </div>
             <p className="mt-4 rounded-lg bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-800">
-              Final price, tax and total are calculated and returned by the backend after saving.
+              Final price, VAT and total are calculated and returned by the backend after saving.
             </p>
             <FieldError message={error} />
             <div className="mt-4 flex gap-2">
@@ -534,7 +533,7 @@ const OrdersModule = ({ user }) => {
                   <div className="mt-3 grid gap-x-4 gap-y-1 border-t border-stone-100 pt-3 text-xs sm:grid-cols-2">
                     <span>Subtotal: {MONEY(order.subtotal)}</span>
                     <span>Discount: −{MONEY(order.discountAmount)}</span>
-                    <span>Tax ({Number(order.taxRate).toFixed(2)}%): {MONEY(order.taxAmount)}</span>
+                    <span>VAT ({Number(order.taxRate).toFixed(2)}%): {MONEY(order.taxAmount)}</span>
                     <span className="font-bold text-stone-900">Grand total: {MONEY(order.grandTotal)}</span>
                     <span>Paid: {MONEY(order.amountPaid)}</span>
                     <span>Refunded: {MONEY(order.amountRefunded)}</span>

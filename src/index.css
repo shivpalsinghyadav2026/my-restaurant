@@ -27,6 +27,24 @@ h1, h2, h3, h4 {
   font-family: 'Playfair Display', serif;
 }
 
+.public-page section {
+  animation: public-section-in 480ms ease-out both;
+}
+
+.public-page section:nth-of-type(2) { animation-delay: 45ms; }
+.public-page section:nth-of-type(3) { animation-delay: 90ms; }
+.public-page section:nth-of-type(4) { animation-delay: 135ms; }
+
+@keyframes public-section-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-page section { animation: none; }
+  .public-page * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}
+
 .login-field {
   position: relative;
 }

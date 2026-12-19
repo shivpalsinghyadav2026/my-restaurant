@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import api, { errorMessage } from '../services/api';
 
-export const GST = 0.05;
-export const currency = (n) => `NPR ${Math.round(n).toLocaleString('en-NP')}`;
+export const DEFAULT_VAT_RATE = 13;
+export const formatCurrency = (value) => `Rs ${Number(value || 0).toLocaleString('en-NP', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const currency = formatCurrency;
 
 
 const defaultTableNumber = (id) => `T-${String(id).padStart(2, '0')}`;
